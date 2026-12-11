@@ -27,7 +27,7 @@ before(async () => {
     const result = await client.query("SELECT current_database() AS name");
     assert.equal(result.rows[0].name, config.database);
     const applied = await client.query(
-      "SELECT 1 FROM public.railwayx_schema_migrations WHERE version = $1", ["004_hold_expiration.sql"]
+      "SELECT 1 FROM public.railwayx_schema_migrations WHERE version = $1", ["005_reservation_queues.sql"]
     );
     assert.equal(applied.rowCount, 1, "Run node db/setup.js test first");
     fixture = await seed(client, { password: fixturePassword });

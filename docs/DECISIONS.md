@@ -28,3 +28,11 @@
 ## Proposed for later phases
 
 - Tracking uses simulated location updates unless an authorized live source becomes available.
+
+## Phase 4 reservation policy
+
+- Half-open ranges represent boarding through alighting, and older bookings retain whole-route coverage. Search still interprets date as the scheduled origin date.
+- Strict booking remains atomic across the group and requires manual confirmation before the hold deadline. If any passenger's hold expires, expiry releases the entire pending group.
+- `allowWaitlist: true` accepts immediate or future confirmation at the demo fare. Passengers request a preferred seat and can receive another seat of the same class. Available full berths confirm immediately, and each remaining passenger enters RAC or the waiting list. A group with a mix of queued and confirmed passengers is PARTIAL. Whole booking cancellation releases all passengers.
+- RAC is a journey-wide standby slot with no full berth. Default capacity is 2 per journey, configurable from 0 to 100. Only confirmed or held berths consume segment inventory. Wait-list positions are snapshot order among all WAITLISTED passengers on the journey.
+- Promote eligible RAC passengers before waitlisted passengers, then by passenger ID. A passenger whose class or segment cannot use a berth keeps their place while an eligible passenger can advance. Fill freed RAC slots from the oldest remaining waitlisted passengers. Admission, cancellation and expiry promote within the transaction and under the same journey lock. This is RailwayX's policy.

@@ -1,5 +1,7 @@
 # Database schema observed in Phase 1
 
+Migration 005 adds per-journey rac_capacity, passenger preference fields and rac_slot. A partial unique index guards active RAC slots. Checks forbid a RAC or waitlisted passenger from holding a seat or hold deadline, and triggers enforce slot capacity. The GiST constraint continues to protect full berth allocations for HELD and CONFIRMED passengers.
+
 Migration 004 adds the EXPIRED booking status and a partial index over HELD deadlines. The worker retains the deadline on released, expired passenger rows for historical inspection.
 
 Migration 003 stores int4range travel_segment on bookings and passengers. The composite foreign key keeps both copies identical. Legacy rows cover the route from its first to last stop, with an unbounded fallback for missing route metadata. The GiST exclusion constraint rejects intersecting HELD or CONFIRMED allocations for one journey and seat. The original unique index is removed only after the constraint is validated in the same transaction.

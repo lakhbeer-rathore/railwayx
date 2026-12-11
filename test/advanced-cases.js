@@ -25,6 +25,22 @@ module.exports = function advancedCases({ request, jsonRequest, pool, passenger 
     return data.find(row => row.seat_id === seat).is_available;
   }
 
+  async function detail(booking) {
+    return (await request(`/bookings/${booking.id}`, 200)).data;
+  }
+
+  function cancel(booking) {
+    return request(`/bookings/${booking.id}/cancel`, 200, { method: "PATCH" });
+  }
+
+  async function optIn(fixture, seats, segment) {
+    return (await book(fixture, seats, segment, 201, { allowWaitlist: true })).data;
+  }
+
+  function racCapacity(fixture, capacity) {
+    return pool.query("UPDATE train_journeys SET rac_capacity = $2 WHERE id = $1", [fixture.journeys[0], capacity]);
+  }
+
   test("segment availability, adjacent allocation, validation, and lookup", async () => {
     const f = await inventory();
     const seat = f.seats[0];
@@ -115,5 +131,82 @@ module.exports = function advancedCases({ request, jsonRequest, pool, passenger 
     assert.equal((await request(`/bookings/${valid.id}`, 200)).data.booking_status, "CONFIRMED");
     assert.equal(await expireHolds(), 0);
     await book(f, [f.seats[0]]);
+  });
+
+  test("RAC capacity and FIFO waitlist are distinct from full berths", async () => {
+    const f = await inventory();
+    await racCapacity(f, 1);
+    const { data: held } = await book(f, [f.acSeat]);
+    await book(f, [f.acSeat], undefined, 400, { allowWaitlist: "true" });
+    const rac = await optIn(f, [f.acSeat]);
+    const first = await optIn(f, [f.acSeat]);
+    const second = await optIn(f, [f.acSeat]);
+    assert.equal(rac.booking_status, "RAC");
+    assert.equal(rac.passengers[0].seat_id, null);
+    assert.equal(rac.passengers[0].reservation_status, "RAC");
+    assert.equal(first.booking_status, "WAITLISTED");
+    assert.equal(first.passengers[0].waitlist_position, 1);
+    assert.equal(second.passengers[0].waitlist_position, 2);
+    await assert.rejects(racCapacity(f, 0), { code: "23514" });
+    await request(`/bookings/${rac.id}/confirm`, 409, { method: "PATCH" });
+
+    await cancel(held);
+    assert.equal((await detail(rac)).passengers[0].seat_id, f.acSeat);
+    assert.equal((await detail(rac)).booking_status, "CONFIRMED");
+    assert.equal((await detail(first)).booking_status, "RAC");
+    assert.equal((await detail(second)).passengers[0].waitlist_position, 1);
+    await cancel(first);
+    assert.equal((await detail(first)).passengers[0].reservation_status, "CANCELLED");
+    assert.equal((await detail(second)).booking_status, "RAC");
+  });
+
+  test("opt-in group keeps available berths and promotes remaining passengers without a second confirmation", async () => {
+    const f = await inventory();
+    await racCapacity(f, 0);
+    const { data: held } = await book(f, [f.acSeat, f.seats[0]]);
+    const group = await optIn(f, [f.acSeat, f.seats[0]]);
+    assert.equal(group.booking_status, "PARTIAL");
+    assert.deepEqual(group.passengers.map(row => row.reservation_status), ["WAITLISTED", "CONFIRMED"]);
+    assert.notEqual(group.passengers[1].seat_id, f.seats[0]);
+    assert.equal(group.passengers[1].requested_seat_id, f.seats[0]);
+    await cancel(held);
+    assert.equal((await detail(group)).booking_status, "CONFIRMED");
+    await cancel(group);
+    assert.ok((await detail(group)).passengers.every(row => row.reservation_status === "CANCELLED"));
+  });
+
+  test("expiry promotes only segment-eligible waiters and preserves adjacent allocations", async () => {
+    const f = await inventory();
+    await racCapacity(f, 0);
+    const first = { from: f.from, to: f.via };
+    const last = { from: f.via, to: f.to };
+    const { data: due } = await book(f, [f.acSeat], first);
+    const { data: adjacent } = await book(f, [f.acSeat], last);
+    const whole = await optIn(f, [f.acSeat]);
+    const eligible = await optIn(f, [f.acSeat], first);
+    assert.equal(whole.passengers[0].waitlist_position, 1);
+    assert.equal(eligible.passengers[0].waitlist_position, 2);
+    await pool.query("UPDATE booking_passengers SET hold_expires_at = now() WHERE booking_id=$1", [due.id]);
+    await Promise.all([expireHolds(), expireHolds()]);
+    assert.equal((await detail(due)).passengers[0].reservation_status, "EXPIRED");
+    assert.equal((await detail(adjacent)).booking_status, "PENDING");
+    assert.equal((await detail(whole)).booking_status, "WAITLISTED");
+    assert.equal((await detail(eligible)).booking_status, "CONFIRMED");
+    assert.equal((await detail(eligible)).passengers[0].seat_id, f.acSeat);
+  });
+
+  test("concurrent cancellation promotions confirm at most one waiter for an overlapping segment", async () => {
+    const f = await inventory();
+    await racCapacity(f, 0);
+    const { data: first } = await book(f, [f.acSeat], { from: f.from, to: f.via });
+    const { data: last } = await book(f, [f.acSeat], { from: f.via, to: f.to });
+    const oldest = await optIn(f, [f.acSeat]);
+    const later = await optIn(f, [f.acSeat]);
+    await Promise.all([cancel(first), cancel(last)]);
+    assert.equal((await detail(oldest)).booking_status, "CONFIRMED");
+    const waiting = await detail(later);
+    assert.equal(waiting.booking_status, "WAITLISTED");
+    assert.equal(waiting.passengers[0].seat_id, null);
+    assert.equal(waiting.passengers[0].waitlist_position, 1);
   });
 };

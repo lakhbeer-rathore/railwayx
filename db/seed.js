@@ -33,7 +33,7 @@ async function seed(client, { password } = {}) {
              ($1, 'B1', '3A', 'AC', 1), ($2, 'S1', 'SL', 'SLEEPER', 1) RETURNING id`, [train, otherTrain]);
     const seats = await ids(`INSERT INTO seats (coach_id, seat_number, seat_type)
       SELECT $1, n::text, 'BERTH' FROM generate_series(1, 10) AS n ORDER BY n RETURNING id`, [coach]);
-    const [, , foreignSeat] = await ids(`INSERT INTO seats (coach_id, seat_number, seat_type)
+    const [, acSeat, foreignSeat] = await ids(`INSERT INTO seats (coach_id, seat_number, seat_type)
       VALUES ($1, '1', 'BERTH'), ($2, '1', 'BERTH'), ($3, '1', 'BERTH') RETURNING id`,
     [secondCoach, otherClass, foreignCoach]);
     const journeys = await ids(`INSERT INTO train_journeys (train_id, journey_date, status)
@@ -41,7 +41,7 @@ async function seed(client, { password } = {}) {
     [train, ...dates]);
 
     await client.query("COMMIT");
-    return { userId, email, from, via, to, dates, train, coach, secondCoach, foreignCoach, foreignSeat, seats, journeys };
+    return { userId, email, from, via, to, dates, train, coach, secondCoach, foreignCoach, foreignSeat, acSeat, seats, journeys };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

@@ -16,3 +16,7 @@ For manual smoke testing, use the journey and seat fixtures printed by developme
 2. Log in with `POST /api/auth/login` using email and password. Pass the returned accessToken as `Authorization: Bearer <token>` to `GET /api/auth/me` and all booking endpoints.
 3. Create a pending booking with `POST /api/bookings` and JSON fields journeyId and passengers. Each passenger needs name, age and seatId. Use its ID with `PATCH /api/bookings/<id>/confirm` or `/cancel`.
 4. List your bookings with `GET /api/bookings?limit=20`. Pass the returned nextBeforeId as beforeId for the next page.
+
+For a segment, include both from and to station codes on booking and availability requests. Omitting both selects the entire journey. Set `allowWaitlist: true` to accept immediate confirmation on a suitable full berth or admission to RAC or the waiting list. The requested seat defines the class and preference. Promotions can assign another full berth of the same class. Query booking details for passenger reservation_status and waitlist_position.
+
+SEAT_HOLD_SECONDS defaults to 600. SEAT_EXPIRY_SWEEP_MS defaults to 5000. The worker starts with `node server.js`. For synthetic journeys, set rac_capacity on the journey in PostgreSQL as a trusted operator before accepting bookings. It defaults to 2, with 0 disabling RAC. Reductions that would discard occupied slots are rejected. Increasing capacity takes effect on the next queue pass.

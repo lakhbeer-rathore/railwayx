@@ -1,4 +1,5 @@
 const { inTransaction } = require("../db/transaction");
+const { promoteReservations } = require("./reservationQueue.service");
 
 function integerSetting(key, fallback, max) {
   const value = process.env[key] ?? String(fallback);
@@ -44,6 +45,7 @@ async function expireNextJourney() {
       UPDATE booking_passengers SET seat_assignment_status = 'RELEASED'
       WHERE booking_id = ANY($1::integer[]) AND seat_assignment_status IN ('HELD', 'CONFIRMED')
     `, [ids]);
+    if (ids.length) await promoteReservations(client, journeyId);
     return ids.length;
   });
 }

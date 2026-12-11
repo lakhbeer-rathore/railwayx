@@ -15,11 +15,12 @@ function readText(value, maxLength) {
 }
 
 async function createBooking(req, res) {
-  const { journeyId, passengers, from, to } = req.body ?? {};
+  const { journeyId, passengers, from, to, allowWaitlist = false } = req.body ?? {};
   if (!Number.isInteger(journeyId) || !parseId(journeyId) ||
       !Array.isArray(passengers) || passengers.length < 1 || passengers.length > 20) {
     throw new HttpError(400, "Positive journeyId and 1–20 passengers are required");
   }
+  if (typeof allowWaitlist !== "boolean") throw new HttpError(400, "allowWaitlist must be a boolean");
 
   const validated = passengers.map(passenger => {
     const { name, age, seatId, gender } = passenger ?? {};
@@ -37,7 +38,8 @@ async function createBooking(req, res) {
   }
 
   const data = await bookings.createBooking({
-    userId: req.user.id, journeyId, passengers: validated, requestedSegment: parseSegment(from, to),
+    userId: req.user.id, journeyId, passengers: validated,
+    requestedSegment: parseSegment(from, to), allowWaitlist,
   });
   return res.status(201).json({ success: true, message: "Booking created", data });
 }

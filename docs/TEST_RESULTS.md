@@ -1,5 +1,10 @@
 # Test results
 
+## Phase 4C RAC and waiting list
+
+- `node db/setup.js test` applied migration 005 to the populated isolated database. `npm.cmd test` passed 28 tests, with zero failures or skips.
+- New cases covered per-journey RAC capacity, database rejection of occupied slot removal, FIFO wait-list positions, partially confirmed groups, same-class substitution, cancellation and expiry promotions, segment eligibility and concurrent cancellation.
+
 ## Phase 4B automatic expiration
 
 - `node db/setup.js test` applied migration 004 on the isolated database.

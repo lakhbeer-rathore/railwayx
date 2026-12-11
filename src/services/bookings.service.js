@@ -4,6 +4,7 @@ const { inTransaction } = require("../db/transaction");
 const { HttpError } = require("../http");
 const { resolveSegment } = require("./segments.service");
 const { holdSeconds } = require("./holds.service");
+const { promoteReservations } = require("./reservationQueue.service");
 
 const bookingFields = "id, user_id, journey_id, pnr, booking_status, total_amount, booked_at, travel_segment";
 const pnrAttempts = 5;
@@ -22,7 +23,7 @@ async function insertPendingBooking(client, userId, journeyId, amount, segment) 
   throw new HttpError(503, "Could not generate a unique PNR. Try again.", "PNR_RETRY_EXHAUSTED");
 }
 
-async function createBooking({ userId, journeyId, passengers, requestedSegment }) {
+async function createBooking({ userId, journeyId, passengers, requestedSegment, allowWaitlist }) {
   try {
     return await inTransaction(async client => {
       const journey = await client.query(`
@@ -37,7 +38,7 @@ async function createBooking({ userId, journeyId, passengers, requestedSegment }
 
       const seatIds = passengers.map(passenger => passenger.seatId);
       const seats = await client.query(`
-        SELECT s.id FROM seats s JOIN coaches c ON c.id = s.coach_id
+        SELECT s.id, c.coach_class FROM seats s JOIN coaches c ON c.id = s.coach_id
         WHERE c.train_id = $1 AND s.id = ANY($2::integer[])
       `, [journey.rows[0].train_id, seatIds]);
       if (seats.rowCount !== seatIds.length) {
@@ -45,7 +46,19 @@ async function createBooking({ userId, journeyId, passengers, requestedSegment }
       }
 
       const booking = await insertPendingBooking(client, userId, journeyId, passengers.length * 500, segment);
+      const classes = new Map(seats.rows.map(seat => [seat.id, seat.coach_class]));
       for (const passenger of passengers) {
+        if (allowWaitlist) {
+          await client.query(`
+            INSERT INTO booking_passengers
+              (booking_id, journey_id, passenger_name, age, gender, seat_assignment_status,
+               travel_segment, requested_seat_id, requested_coach_class)
+            SELECT id, journey_id, $2, $3, $4, 'WAITLISTED', travel_segment, $5, $6
+            FROM bookings WHERE id = $1
+          `, [booking.id, passenger.name, passenger.age, passenger.gender,
+            passenger.seatId, classes.get(passenger.seatId)]);
+          continue;
+        }
         await client.query(`
           INSERT INTO booking_passengers
             (booking_id, journey_id, seat_id, passenger_name, age, gender,
@@ -54,7 +67,9 @@ async function createBooking({ userId, journeyId, passengers, requestedSegment }
           FROM bookings WHERE id = $1
         `, [booking.id, passenger.seatId, passenger.name, passenger.age, passenger.gender, holdSeconds]);
       }
-      return { ...booking, segment, passengers };
+      if (allowWaitlist) await promoteReservations(client, journeyId, booking.id);
+      const detail = await findBooking("id", booking.id, userId, client);
+      return { ...detail, passengers: detail.passengers.map(row => ({ ...row, seatId: row.seat_id })) };
     });
   } catch (error) {
     if (error.code === "23P01" && error.constraint === "ex_active_journey_seat_segment") {
@@ -64,9 +79,9 @@ async function createBooking({ userId, journeyId, passengers, requestedSegment }
   }
 }
 
-async function findBooking(column, value, userId) {
+async function findBooking(column, value, userId, db = pool) {
   // The column is selected by the service wrappers, while values are parameterized.
-  const result = await pool.query(`
+  const result = await db.query(`
     SELECT b.id, b.user_id, b.journey_id, b.pnr, b.booking_status, b.total_amount, b.booked_at,
            b.travel_segment, json_build_object(
              'from', sf.code, 'to', st.code,
@@ -76,7 +91,17 @@ async function findBooking(column, value, userId) {
              'passenger_id', bp.id, 'name', bp.passenger_name, 'age', bp.age,
              'gender', bp.gender, 'seat_id', bp.seat_id,
              'seat_assignment_status', bp.seat_assignment_status,
-             'hold_expires_at', bp.hold_expires_at, 'travel_segment', bp.travel_segment
+             'hold_expires_at', bp.hold_expires_at, 'travel_segment', bp.travel_segment,
+             'requested_seat_id', bp.requested_seat_id, 'requested_coach_class', bp.requested_coach_class,
+             'reservation_status', CASE
+               WHEN bp.seat_assignment_status = 'RELEASED' AND b.booking_status IN ('CANCELLED', 'EXPIRED')
+                 THEN b.booking_status
+               ELSE bp.seat_assignment_status
+             END,
+             'waitlist_position', CASE WHEN bp.seat_assignment_status = 'WAITLISTED' THEN (
+               SELECT count(*) FROM booking_passengers q
+               WHERE q.journey_id = bp.journey_id AND q.seat_assignment_status = 'WAITLISTED' AND q.id <= bp.id
+             ) END
            ) ORDER BY bp.id) FILTER (WHERE bp.id IS NOT NULL), '[]'::json) AS passengers
     FROM bookings b
     JOIN train_journeys j ON j.id = b.journey_id
@@ -114,10 +139,10 @@ async function lockBooking(client, bookingId, userId) {
     WHERE b.id = $1 AND b.user_id = $2 FOR UPDATE OF j
   `, [bookingId, userId]);
   const result = await client.query(
-    "SELECT booking_status FROM bookings WHERE id = $1 AND user_id = $2 FOR UPDATE", [bookingId, userId]
+    "SELECT booking_status, journey_id FROM bookings WHERE id = $1 AND user_id = $2 FOR UPDATE", [bookingId, userId]
   );
   if (!result.rowCount) throw new HttpError(404, "Booking not found");
-  return result.rows[0].booking_status;
+  return result.rows[0];
 }
 
 async function setBookingStatus(client, bookingId, status) {
@@ -129,23 +154,26 @@ async function setBookingStatus(client, bookingId, status) {
 
 async function cancelBooking(bookingId, userId) {
   return inTransaction(async client => {
-    const status = await lockBooking(client, bookingId, userId);
-    if (status !== "PENDING" && status !== "CONFIRMED") {
+    const { booking_status: status, journey_id: journeyId } = await lockBooking(client, bookingId, userId);
+    if (!["PENDING", "CONFIRMED", "PARTIAL", "RAC", "WAITLISTED"].includes(status)) {
       throw new HttpError(409, "Booking cannot be cancelled");
     }
 
     await client.query(`
       UPDATE booking_passengers
-      SET seat_assignment_status = 'RELEASED', hold_expires_at = NULL
+      SET seat_assignment_status = 'RELEASED', hold_expires_at = NULL, rac_slot = NULL
       WHERE booking_id = $1
     `, [bookingId]);
-    return setBookingStatus(client, bookingId, "CANCELLED");
+    const cancelled = await setBookingStatus(client, bookingId, "CANCELLED");
+    await promoteReservations(client, journeyId);
+    return cancelled;
   });
 }
 
 async function confirmBooking(bookingId, userId) {
   return inTransaction(async client => {
-    if (await lockBooking(client, bookingId, userId) !== "PENDING") {
+    const { booking_status: status } = await lockBooking(client, bookingId, userId);
+    if (status !== "PENDING") {
       throw new HttpError(409, "Only pending bookings can be confirmed");
     }
 
