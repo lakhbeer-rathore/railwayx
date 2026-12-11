@@ -27,5 +27,4 @@
 
 ## Proposed for later phases
 
-- Automatic expiry should use PostgreSQL state changes and consistent locking with confirmation. Decide the expiry batch policy and legacy handling before adding a worker.
 - Tracking uses simulated location updates unless an authorized live source becomes available.

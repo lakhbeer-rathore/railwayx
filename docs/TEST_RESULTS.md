@@ -1,5 +1,10 @@
 # Test results
 
+## Phase 4B automatic expiration
+
+- `node db/setup.js test` applied migration 004 on the isolated database.
+- `npm.cmd test`: 24 passed, 0 failed, 0 skipped. Verified configured group deadline, periodic release including an unexpired member of a due group, retained history, parallel sweeps, confirmation versus expiry and zero work on a repeat sweep.
+
 ## Phase 4A segments
 
 - PostgreSQL 18.6 reported btree_gist 1.8 available. Migration 003 succeeded against the populated railwayx_test database, retaining 61 bookings and 79 passenger rows with 79 whole-route backfills and zero mismatches.

@@ -1,5 +1,7 @@
 # Database schema observed in Phase 1
 
+Migration 004 adds the EXPIRED booking status and a partial index over HELD deadlines. The worker retains the deadline on released, expired passenger rows for historical inspection.
+
 Migration 003 stores int4range travel_segment on bookings and passengers. The composite foreign key keeps both copies identical. Legacy rows cover the route from its first to last stop, with an unbounded fallback for missing route metadata. The GiST exclusion constraint rejects intersecting HELD or CONFIRMED allocations for one journey and seat. The original unique index is removed only after the constraint is validated in the same transaction.
 
 Phase 3 migration 002 adds users.role (USER or ADMIN), users.login_enabled (defaults to false), a format check for enabled credentials, unique lower(trim(email)) and an index on bookings(user_id, id DESC). Existing user rows and credential values are preserved. Existing accounts begin as disabled USER accounts.

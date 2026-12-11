@@ -1,30 +1,12 @@
 const crypto = require("node:crypto");
 const pool = require("../db/db");
+const { inTransaction } = require("../db/transaction");
 const { HttpError } = require("../http");
 const { resolveSegment } = require("./segments.service");
+const { holdSeconds } = require("./holds.service");
 
 const bookingFields = "id, user_id, journey_id, pnr, booking_status, total_amount, booked_at, travel_segment";
 const pnrAttempts = 5;
-
-async function inTransaction(work) {
-  const client = await pool.connect();
-  let releaseError;
-  try {
-    await client.query("BEGIN");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch (rollbackError) {
-      releaseError = rollbackError;
-    }
-    throw error;
-  } finally {
-    client.release(releaseError);
-  }
-}
 
 async function insertPendingBooking(client, userId, journeyId, amount, segment) {
   for (let attempt = 0; attempt < pnrAttempts; attempt++) {
@@ -68,9 +50,9 @@ async function createBooking({ userId, journeyId, passengers, requestedSegment }
           INSERT INTO booking_passengers
             (booking_id, journey_id, seat_id, passenger_name, age, gender,
              seat_assignment_status, hold_expires_at, travel_segment)
-          SELECT id, journey_id, $2, $3, $4, $5, 'HELD', booked_at + INTERVAL '10 minutes', travel_segment
+          SELECT id, journey_id, $2, $3, $4, $5, 'HELD', booked_at + $6 * INTERVAL '1 second', travel_segment
           FROM bookings WHERE id = $1
-        `, [booking.id, passenger.seatId, passenger.name, passenger.age, passenger.gender]);
+        `, [booking.id, passenger.seatId, passenger.name, passenger.age, passenger.gender, holdSeconds]);
       }
       return { ...booking, segment, passengers };
     });
@@ -127,6 +109,10 @@ async function listBookings(userId, beforeId, limit) {
 }
 
 async function lockBooking(client, bookingId, userId) {
+  await client.query(`
+    SELECT j.id FROM train_journeys j JOIN bookings b ON b.journey_id = j.id
+    WHERE b.id = $1 AND b.user_id = $2 FOR UPDATE OF j
+  `, [bookingId, userId]);
   const result = await client.query(
     "SELECT booking_status FROM bookings WHERE id = $1 AND user_id = $2 FOR UPDATE", [bookingId, userId]
   );

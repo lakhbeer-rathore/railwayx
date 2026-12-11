@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { seed } = require("../db/seed");
+const { expireHolds, startExpiryWorker } = require("../src/services/holds.service");
 
 module.exports = function advancedCases({ request, jsonRequest, pool, passenger }) {
   async function inventory() {
@@ -71,5 +72,48 @@ module.exports = function advancedCases({ request, jsonRequest, pool, passenger 
       SELECT id, journey_id, $2, 'Conflict fixture', 30, travel_segment, 'CONFIRMED'
       FROM bookings WHERE id = $1
     `, [data.id, f.seats[0]]), { code: "23P01", constraint: "ex_active_journey_seat_segment" });
+  });
+
+  test("periodic expiry releases an entire hold and preserves booking history", async () => {
+    const f = await inventory();
+    const seats = f.seats.slice(0, 2);
+    const { data: booking } = await book(f, seats);
+    const detail = async () => (await request(`/bookings/${booking.id}`, 200)).data;
+    const held = await detail();
+    assert.ok(held.passengers.every(row => Date.parse(row.hold_expires_at) - Date.parse(held.booked_at) === 120000));
+    await pool.query("UPDATE booking_passengers SET hold_expires_at = now() - interval '1 second' WHERE booking_id=$1 AND seat_id=$2", [booking.id, seats[0]]);
+
+    const stop = startExpiryWorker(20);
+    try {
+      const deadline = Date.now() + 5000;
+      let result = await detail();
+      while (result.booking_status !== "EXPIRED" && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 25));
+        result = await detail();
+      }
+      assert.equal(result.booking_status, "EXPIRED");
+      assert.ok(result.passengers.every(row => row.seat_assignment_status === "RELEASED" && row.hold_expires_at));
+    } finally {
+      stop();
+    }
+    assert.equal(await available(f, seats[0]), true);
+    assert.equal(await available(f, seats[1]), true);
+    await request(`/bookings/${booking.id}/confirm`, 409, { method: "PATCH" });
+  });
+
+  test("parallel expiry workers and confirmation cannot revive a due hold", async () => {
+    const f = await inventory();
+    const { data: due } = await book(f, [f.seats[0]]);
+    const { data: valid } = await book(f, [f.seats[1]]);
+    await request(`/bookings/${valid.id}/confirm`, 200, { method: "PATCH" });
+    await pool.query("UPDATE booking_passengers SET hold_expires_at = now() WHERE booking_id=$1", [due.id]);
+    await Promise.all([
+      expireHolds(), expireHolds(),
+      request(`/bookings/${due.id}/confirm`, 409, { method: "PATCH" }),
+    ]);
+    assert.equal((await request(`/bookings/${due.id}`, 200)).data.booking_status, "EXPIRED");
+    assert.equal((await request(`/bookings/${valid.id}`, 200)).data.booking_status, "CONFIRMED");
+    assert.equal(await expireHolds(), 0);
+    await book(f, [f.seats[0]]);
   });
 };
