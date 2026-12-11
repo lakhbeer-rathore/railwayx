@@ -1,5 +1,6 @@
 const bookings = require("../services/bookings.service");
 const { HttpError, parseId } = require("../http");
+const { parseSegment } = require("../services/segments.service");
 
 function bookingId(req) {
   const id = parseId(req.params.id);
@@ -14,7 +15,7 @@ function readText(value, maxLength) {
 }
 
 async function createBooking(req, res) {
-  const { journeyId, passengers } = req.body ?? {};
+  const { journeyId, passengers, from, to } = req.body ?? {};
   if (!Number.isInteger(journeyId) || !parseId(journeyId) ||
       !Array.isArray(passengers) || passengers.length < 1 || passengers.length > 20) {
     throw new HttpError(400, "Positive journeyId and 1–20 passengers are required");
@@ -35,7 +36,9 @@ async function createBooking(req, res) {
     throw new HttpError(400, "Each passenger must select a different seat");
   }
 
-  const data = await bookings.createBooking({ userId: req.user.id, journeyId, passengers: validated });
+  const data = await bookings.createBooking({
+    userId: req.user.id, journeyId, passengers: validated, requestedSegment: parseSegment(from, to),
+  });
   return res.status(201).json({ success: true, message: "Booking created", data });
 }
 

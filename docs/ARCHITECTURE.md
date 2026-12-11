@@ -21,6 +21,8 @@
 
 Creation locks the scheduled journey row, validates user and seat membership, generates a 20-character hexadecimal PNR and inserts all passengers in one transaction. Each passenger requires a seat and receives HELD with a common ten-minute deadline. Pricing is a flat 500 per passenger. Confirm and cancel lock the booking row. Confirmation also locks all passenger rows and rolls back if any assignment is invalid or expired. See [schema](DATABASE_SCHEMA.md) for the database guardrails.
 
+Seat availability and booking accept optional station codes from and to together. Omitting both selects the whole route. Search supplies station codes, sequences and overnight offsets. Booking details include the stored segment range and station endpoints where known.
+
 Health, catalog, search, availability, registration and login are public. Every booking route and the user profile require an access token. The SQL predicates for ID, PNR and transition lookups include user_id. Both USER and ADMIN roles follow the same ownership policy. Core reservation routes share JSON error handling in src/http.js. An elapsed deadline blocks confirmation, and the seat remains occupied until an explicit release.
 
 Future architecture retains a modular monolith. Authentication scopes reservation access. A reservation module manages segment inventory and booking transitions in PostgreSQL. Redis supports cache and rate limits. A tracking module publishes simulated positions by journey to Socket.IO rooms. Each phase verifies its interfaces before the next adds a dependency.

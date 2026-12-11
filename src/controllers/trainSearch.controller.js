@@ -1,10 +1,6 @@
 const trainSearchService = require("../services/trainSearch.service");
 const { HttpError } = require("../http");
-
-function stationCode(value) {
-  if (typeof value !== "string" || !/^[a-z0-9]{1,10}$/i.test(value.trim())) return null;
-  return value.trim().toUpperCase();
-}
+const { stationCode } = require("../services/segments.service");
 
 function validDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) {

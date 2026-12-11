@@ -1,7 +1,11 @@
 const pool = require("../db/db");
 const { HttpError } = require("../http");
+const { resolveSegment } = require("./segments.service");
 
-async function getJourneySeats(journeyId, coachId, coachClass = null) {
+async function getJourneySeats(journeyId, coachId, coachClass, requestedSegment) {
+  const journey = await pool.query("SELECT train_id FROM train_journeys WHERE id = $1 AND status = 'SCHEDULED'", [journeyId]);
+  if (!journey.rowCount) throw new HttpError(404, "Scheduled journey not found");
+  const segment = await resolveSegment(pool, journey.rows[0].train_id, requestedSegment);
   const result = await pool.query(`
     SELECT s.id AS seat_id, s.seat_number, s.berth_type, s.seat_type,
            c.id AS coach_id, c.coach_number, c.coach_class,
@@ -9,6 +13,7 @@ async function getJourneySeats(journeyId, coachId, coachClass = null) {
              SELECT 1 FROM booking_passengers bp
              WHERE bp.journey_id = j.id AND bp.seat_id = s.id
                AND bp.seat_assignment_status IN ('HELD', 'CONFIRMED')
+               AND bp.travel_segment && int4range($4, $5, '[)')
            ) AS is_available
     FROM train_journeys j
     JOIN coaches c ON c.train_id = j.train_id
@@ -17,10 +22,10 @@ async function getJourneySeats(journeyId, coachId, coachClass = null) {
       AND (($2::integer IS NOT NULL AND c.id = $2)
         OR ($3::text IS NOT NULL AND upper(c.coach_class) = $3))
     ORDER BY c.coach_number, s.id
-  `, [journeyId, coachId, coachClass]);
+  `, [journeyId, coachId, coachClass, segment.from_sequence, segment.to_sequence]);
 
   if (!result.rowCount) throw new HttpError(404, "Scheduled journey or matching coach not found");
-  return result.rows.filter(seat => seat.seat_id !== null);
+  return { segment, seats: result.rows.filter(seat => seat.seat_id !== null) };
 }
 
 module.exports = { getJourneySeats };

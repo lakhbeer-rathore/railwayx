@@ -1,5 +1,10 @@
 # Test results
 
+## Phase 4A segments
+
+- PostgreSQL 18.6 reported btree_gist 1.8 available. Migration 003 succeeded against the populated railwayx_test database, retaining 61 bookings and 79 passenger rows with 79 whole-route backfills and zero mismatches.
+- `npm.cmd test`: 22 passed, 0 failed, 0 skipped. Added segment validation, adjacent/overlapping availability, concurrent adjacent commits and concurrent overlap conflicts, and a direct PostgreSQL constraint rejection.
+
 ## Phase 3 authentication and ownership
 
 | Check | Observed result |

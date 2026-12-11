@@ -1,5 +1,6 @@
 const journeys = require("../services/journeys.service");
 const { HttpError, parseId } = require("../http");
+const { parseSegment } = require("../services/segments.service");
 
 async function getJourneySeats(req, res) {
   const journeyId = parseId(req.params.journeyId);
@@ -11,9 +12,11 @@ async function getJourneySeats(req, res) {
     throw new HttpError(400, "A valid journeyId and exactly one of coachId or coachClass are required");
   }
 
-  const data = await journeys.getJourneySeats(journeyId, coachId, coachId ? null : coachClass);
+  const { seats: data, segment } = await journeys.getJourneySeats(
+    journeyId, coachId, coachId ? null : coachClass, parseSegment(req.query.from, req.query.to)
+  );
   return res.json({
-    success: true, journeyId, ...(coachId ? { coachId } : { coachClass }), count: data.length, data,
+    success: true, journeyId, ...(coachId ? { coachId } : { coachClass }), segment, count: data.length, data,
   });
 }
 

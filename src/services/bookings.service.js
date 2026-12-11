@@ -1,8 +1,9 @@
 const crypto = require("node:crypto");
 const pool = require("../db/db");
 const { HttpError } = require("../http");
+const { resolveSegment } = require("./segments.service");
 
-const bookingFields = "id, user_id, journey_id, pnr, booking_status, total_amount, booked_at";
+const bookingFields = "id, user_id, journey_id, pnr, booking_status, total_amount, booked_at, travel_segment";
 const pnrAttempts = 5;
 
 async function inTransaction(work) {
@@ -25,21 +26,21 @@ async function inTransaction(work) {
   }
 }
 
-async function insertPendingBooking(client, userId, journeyId, amount) {
+async function insertPendingBooking(client, userId, journeyId, amount, segment) {
   for (let attempt = 0; attempt < pnrAttempts; attempt++) {
     const pnr = crypto.randomBytes(10).toString("hex").toUpperCase();
     const result = await client.query(`
-      INSERT INTO bookings (user_id, journey_id, pnr, booking_status, total_amount, booked_at)
-      VALUES ($1, $2, $3, 'PENDING', $4, statement_timestamp())
+      INSERT INTO bookings (user_id, journey_id, pnr, booking_status, total_amount, booked_at, travel_segment)
+      VALUES ($1, $2, $3, 'PENDING', $4, statement_timestamp(), int4range($5, $6, '[)'))
       ON CONFLICT ON CONSTRAINT bookings_pnr_key DO NOTHING
       RETURNING ${bookingFields}
-    `, [userId, journeyId, pnr, amount]);
+    `, [userId, journeyId, pnr, amount, segment.from_sequence, segment.to_sequence]);
     if (result.rowCount) return result.rows[0];
   }
   throw new HttpError(503, "Could not generate a unique PNR. Try again.", "PNR_RETRY_EXHAUSTED");
 }
 
-async function createBooking({ userId, journeyId, passengers }) {
+async function createBooking({ userId, journeyId, passengers, requestedSegment }) {
   try {
     return await inTransaction(async client => {
       const journey = await client.query(`
@@ -47,6 +48,7 @@ async function createBooking({ userId, journeyId, passengers }) {
         WHERE id = $1 AND status = 'SCHEDULED' FOR UPDATE
       `, [journeyId]);
       if (!journey.rowCount) throw new HttpError(404, "Scheduled journey not found");
+      const segment = await resolveSegment(client, journey.rows[0].train_id, requestedSegment);
 
       const user = await client.query("SELECT id FROM users WHERE id = $1", [userId]);
       if (!user.rowCount) throw new HttpError(404, "User not found");
@@ -60,20 +62,20 @@ async function createBooking({ userId, journeyId, passengers }) {
         throw new HttpError(400, "Select distinct seats belonging to the journey train");
       }
 
-      const booking = await insertPendingBooking(client, userId, journeyId, passengers.length * 500);
+      const booking = await insertPendingBooking(client, userId, journeyId, passengers.length * 500, segment);
       for (const passenger of passengers) {
         await client.query(`
           INSERT INTO booking_passengers
             (booking_id, journey_id, seat_id, passenger_name, age, gender,
-             seat_assignment_status, hold_expires_at)
-          SELECT id, journey_id, $2, $3, $4, $5, 'HELD', booked_at + INTERVAL '10 minutes'
+             seat_assignment_status, hold_expires_at, travel_segment)
+          SELECT id, journey_id, $2, $3, $4, $5, 'HELD', booked_at + INTERVAL '10 minutes', travel_segment
           FROM bookings WHERE id = $1
         `, [booking.id, passenger.seatId, passenger.name, passenger.age, passenger.gender]);
       }
-      return { ...booking, passengers };
+      return { ...booking, segment, passengers };
     });
   } catch (error) {
-    if (error.code === "23505" && error.constraint === "uq_active_journey_seat") {
+    if (error.code === "23P01" && error.constraint === "ex_active_journey_seat_segment") {
       throw new HttpError(409, "One or more selected seats are unavailable", "SEAT_CONFLICT");
     }
     throw error;
@@ -84,16 +86,25 @@ async function findBooking(column, value, userId) {
   // The column is selected by the service wrappers, while values are parameterized.
   const result = await pool.query(`
     SELECT b.id, b.user_id, b.journey_id, b.pnr, b.booking_status, b.total_amount, b.booked_at,
+           b.travel_segment, json_build_object(
+             'from', sf.code, 'to', st.code,
+             'from_sequence', lower(b.travel_segment), 'to_sequence', upper(b.travel_segment)
+           ) AS segment,
            COALESCE(json_agg(json_build_object(
              'passenger_id', bp.id, 'name', bp.passenger_name, 'age', bp.age,
              'gender', bp.gender, 'seat_id', bp.seat_id,
              'seat_assignment_status', bp.seat_assignment_status,
-             'hold_expires_at', bp.hold_expires_at
+             'hold_expires_at', bp.hold_expires_at, 'travel_segment', bp.travel_segment
            ) ORDER BY bp.id) FILTER (WHERE bp.id IS NOT NULL), '[]'::json) AS passengers
     FROM bookings b
+    JOIN train_journeys j ON j.id = b.journey_id
+    LEFT JOIN train_stations fs ON fs.train_id = j.train_id AND fs.sequence = lower(b.travel_segment)
+    LEFT JOIN train_stations ts ON ts.train_id = j.train_id AND ts.sequence = upper(b.travel_segment)
+    LEFT JOIN stations sf ON sf.id = fs.station_id
+    LEFT JOIN stations st ON st.id = ts.station_id
     LEFT JOIN booking_passengers bp ON bp.booking_id = b.id
     WHERE b.${column} = $1 AND b.user_id = $2
-    GROUP BY b.id
+    GROUP BY b.id, sf.code, st.code
   `, [value, userId]);
   return result.rows[0] || null;
 }

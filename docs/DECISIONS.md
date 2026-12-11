@@ -27,6 +27,5 @@
 
 ## Proposed for later phases
 
-- Phase 4 should evaluate half-open ranges [boarding sequence, alighting sequence) and a PostgreSQL exclusion constraint for active same-seat overlaps. Assess btree_gist availability, backfill old records conservatively as whole journeys and verify migration safety before replacing the old unique index.
 - Automatic expiry should use PostgreSQL state changes and consistent locking with confirmation. Decide the expiry batch policy and legacy handling before adding a worker.
 - Tracking uses simulated location updates unless an authorized live source becomes available.

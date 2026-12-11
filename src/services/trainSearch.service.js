@@ -9,6 +9,8 @@ async function searchTrains(from, to, date) {
       t.name,
       t.type,
       t.speed,
+      s_from.code AS "from",
+      s_to.code AS "to",
       fs.sequence AS from_sequence,
       ts.sequence AS to_sequence,
       fs.departure_time,

@@ -26,7 +26,7 @@ before(async () => {
     const result = await client.query("SELECT current_database() AS name");
     assert.equal(result.rows[0].name, config.database);
     const applied = await client.query(
-      "SELECT 1 FROM public.railwayx_schema_migrations WHERE version = $1", ["002_authentication.sql"]
+      "SELECT 1 FROM public.railwayx_schema_migrations WHERE version = $1", ["003_segment_allocations.sql"]
     );
     assert.equal(applied.rowCount, 1, "Run node db/setup.js test first");
     fixture = await seed(client, { password: fixturePassword });
@@ -267,3 +267,4 @@ require("./auth-cases")({
   request, jsonRequest, pool, getFixture: () => fixture, getOwnerToken: () => ownerToken,
   passenger, bookingRequest,
 });
+require("./advanced-cases")({ request, jsonRequest, pool, passenger });
