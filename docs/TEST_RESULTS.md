@@ -1,5 +1,16 @@
 # Test results
 
+## Phase 4D final verification
+
+| Check | Result |
+| --- | --- |
+| `node db/setup.js test` with TEST_DB_NAME=railwayx_phase4_test | Fresh isolated database applied migrations 001–005. |
+| `npm.cmd test` on railwayx_phase4_test | 30 passed, 0 failed, 0 skipped. All 19 prior auth and reservation cases passed. |
+| Migration replay fixture | Preserved legacy confirmed and cancelled records and historic passengers. Complete routes backfilled [10,40), incomplete routes became unbounded, and PostgreSQL rejected an overlapping insert. Fixture schema was rolled back. |
+| Parallel queue admission | With one RAC slot, parallel requests produced exactly one RAC passenger and one waiting passenger. |
+| `npm.cmd audit --omit=dev --fetch-retries=0` | Passed, zero known vulnerabilities. |
+| `git diff --check` and `git check-ignore -- .env` | Passed. Local .env remains ignored. |
+
 ## Phase 4C RAC and waiting list
 
 - `node db/setup.js test` applied migration 005 to the populated isolated database. `npm.cmd test` passed 28 tests, with zero failures or skips.

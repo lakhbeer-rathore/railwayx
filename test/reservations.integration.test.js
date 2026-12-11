@@ -269,3 +269,4 @@ require("./auth-cases")({
   passenger, bookingRequest,
 });
 require("./advanced-cases")({ request, jsonRequest, pool, passenger });
+require("./migration-cases")(pool);

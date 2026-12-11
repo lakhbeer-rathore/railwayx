@@ -209,4 +209,17 @@ module.exports = function advancedCases({ request, jsonRequest, pool, passenger 
     assert.equal(waiting.passengers[0].seat_id, null);
     assert.equal(waiting.passengers[0].waitlist_position, 1);
   });
+
+  test("parallel queue admissions cannot exceed the configured RAC capacity", async () => {
+    const f = await inventory();
+    await racCapacity(f, 1);
+    await book(f, [f.acSeat]);
+    const entries = await Promise.all([optIn(f, [f.acSeat]), optIn(f, [f.acSeat])]);
+    assert.deepEqual(entries.map(row => row.booking_status).sort(), ["RAC", "WAITLISTED"]);
+    const active = await pool.query(
+      "SELECT rac_slot FROM booking_passengers WHERE journey_id = $1 AND seat_assignment_status = 'RAC'",
+      [f.journeys[0]]
+    );
+    assert.deepEqual(active.rows, [{ rac_slot: 1 }]);
+  });
 };
