@@ -2,6 +2,8 @@
 
 ## Established
 
+- Phase 3 preserves all legacy user rows and starts legacy accounts with login disabled until credentials can be safely enrolled. Public registration cannot claim an existing normalized email. The unique index rejects collisions atomically without merging accounts.
+
 - Local setup targets dedicated _dev and _test databases. The migration runner records version and checksum in PostgreSQL and never silently adopts an existing schema.
 
 - Keep JavaScript CommonJS and the Express modular monolith.

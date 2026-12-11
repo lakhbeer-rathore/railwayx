@@ -1,5 +1,10 @@
 # Test results
 
+## Phase 3 migration
+
+- Read-only review found three original users and zero normalized email collisions. No hashes or personal fields were printed.
+- `node db/setup.js test` applied migration 002 to railwayx_test. Immediately after migration and before auth enforcement, `npm.cmd test` passed all ten existing tests.
+
 ## Phase 2 reservation milestone
 
 | Command or check | Result |
