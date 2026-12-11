@@ -1,5 +1,10 @@
 # Test results
 
+## Phase 5A Redis setup
+
+- No Redis service, listening Redis ports or installed WSL distribution were detected. The Redis 8.12.2 community portable archive matched the publisher's SHA-256 and ran on loopback port 16379. No operating system installation was performed.
+- `npm.cmd ls redis` verified node-redis 5.12.5. A server lifecycle probe returned PONG and asserted that Redis commands were disabled and HTTP stopped after shutdown.
+
 ## Phase 4D final verification
 
 | Check | Result |

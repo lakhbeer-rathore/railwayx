@@ -63,19 +63,24 @@ async function expireHolds() {
 function startExpiryWorker(intervalMs = sweepMilliseconds) {
   let stopped = false;
   let timer;
+  let running;
+  function schedule() {
+    timer = setTimeout(() => { running = tick(); }, intervalMs).unref();
+  }
   async function tick() {
     try {
       await expireHolds();
     } catch (error) {
       console.error("Seat expiry sweep failed", error.code || error.name);
     } finally {
-      if (!stopped) timer = setTimeout(tick, intervalMs).unref();
+      if (!stopped) schedule();
     }
   }
-  timer = setTimeout(tick, intervalMs).unref();
-  return () => {
+  schedule();
+  return async () => {
     stopped = true;
     clearTimeout(timer);
+    await running;
   };
 }
 

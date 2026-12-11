@@ -1,5 +1,13 @@
 # Local PostgreSQL setup
 
+## Optional local Redis
+
+Use a supported Redis instance or a dedicated loopback development process. On this Windows workstation, the Phase 5 checks used the community Redis 8.12.2 x64 Cygwin portable ZIP, without the service installer. Download the ZIP, verify its SHA-256 against the release metadata and extract it into a user-owned directory. [Portable Windows release](https://github.com/redis-windows/redis-windows/releases/tag/8.12.2)
+
+From the extracted folder, run `./redis-server.exe --bind 127.0.0.1 --port 6380 --protected-mode yes --save '""' --appendonly no` in Windows PowerShell. Set `REDIS_URL=redis://127.0.0.1:6380` in the ignored .env for development. For tests, start another process with port 16379 and use a distinct namespace. Keep the endpoints on loopback. A blank REDIS_URL disables Redis and the API still starts. Stop your foreground instance with Ctrl+C. Use a non-service binary for the commands above.
+
+REDIS_CONNECT_TIMEOUT_MS defaults to 1000 and REDIS_COMMAND_TIMEOUT_MS to 250. The process reconnects with node-redis backoff and skips offline command queuing. Use a separate REDIS_NAMESPACE for each environment sharing a Redis instance.
+
 Install Node.js 24 and PostgreSQL 18, then run `npm ci`. For a fresh configuration, copy .env.example to .env and enter local PostgreSQL credentials. Keep an existing .env intact. Use a dedicated empty database ending in _dev for synthetic development data. Use a different database ending in _test for integration tests.
 
 Generate a 32-byte random JWT signing key encoded as 64 hex characters and set JWT_SECRET in the ignored .env. For a one-session PowerShell key, run `$env:JWT_SECRET = node -p "require('node:crypto').randomBytes(32).toString('hex')"`. JWT_ACCESS_TTL_SECONDS defaults to 900 and accepts 60–3600. The application fails at startup if the key or lifetime is invalid. The integration suite uses a randomly generated key in its own process.
