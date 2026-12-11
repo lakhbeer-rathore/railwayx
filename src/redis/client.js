@@ -9,6 +9,7 @@ function startRedis() {
 
   const connection = createClient({
     url: config.url,
+    RESP: 3,
     disableOfflineQueue: true,
     commandsQueueMaxLength: 128,
     disableClientInfo: true,
@@ -16,12 +17,13 @@ function startRedis() {
   });
   client = connection;
 
-  let outageReported = false;
+  let lastWarning = 0;
   connection.on("error", () => {
-    if (!stopping && !outageReported) console.warn("Redis unavailable; using fallback policies");
-    outageReported = true;
+    if (!stopping && Date.now() - lastWarning >= 30000) {
+      console.warn("Redis unavailable; using fallback policies");
+      lastWarning = Date.now();
+    }
   });
-  connection.on("ready", () => { outageReported = false; });
   void connection.connect().catch(() => {});
 }
 

@@ -1,5 +1,6 @@
 
 const pool = require("../db/db");
+const { cachedTrainSearch } = require("../redis/trainSearchCache");
 
 async function searchTrains(from, to, date) {
   const query = `
@@ -34,8 +35,7 @@ async function searchTrains(from, to, date) {
     ORDER BY fs.departure_time NULLS LAST, t.train_number
   `;
 
-  const result = await pool.query(query, [from, to, date]);
-  return result.rows;
+  return cachedTrainSearch(from, to, date, async () => (await pool.query(query, [from, to, date])).rows);
 }
 
 module.exports = { searchTrains };

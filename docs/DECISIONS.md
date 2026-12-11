@@ -1,5 +1,10 @@
 # Decisions
 
+## Phase 5 cache and hold decisions
+
+- Cache only public scheduled train search. Keys use `namespace:search:v<version>:<FROM>:<TO>:<YYYY-MM-DD>`. Results including empty searches expire after a short TTL. There is no catalog mutation API today. For out-of-band edits, TTL bounds normal staleness. For immediate invalidation remove exact affected keys after commit or rotate the search version across app instances after a bulk edit.
+- Do not cache segment availability in this phase. Invalidation would have to cover all overlapping segments and queue-driven changes from multiple write paths. Booking, passenger data, holds, expiry and promotion use PostgreSQL exclusively. Redis loss cannot block those transactions.
+
 ## Established
 
 - Phase 3 preserves all legacy user rows and starts legacy accounts with login disabled until credentials can be safely enrolled. Public registration cannot claim an existing normalized email. The unique index rejects collisions atomically without merging accounts.

@@ -1,5 +1,10 @@
 # Test results
 
+## Phase 5B–5D search and outage behavior
+
+- Full `npm.cmd test` with TEST_REDIS_URL pointing to the isolated instance passed 35 tests, zero failed or skipped. Tests observed a live PONG, cache hits/misses, normalized keys, distinct dates and station pairs, TTL, targeted invalidation, corrupt entries, forced disconnection and reconnection, and shutdown.
+- No reservation state is cached. Existing 30 PostgreSQL reservation and security regression tests passed.
+
 ## Phase 5A Redis setup
 
 - No Redis service, listening Redis ports or installed WSL distribution were detected. The Redis 8.12.2 community portable archive matched the publisher's SHA-256 and ran on loopback port 16379. No operating system installation was performed.

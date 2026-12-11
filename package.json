@@ -4,7 +4,7 @@
   "description": "",
   "main": "test.js",
   "scripts": {
-    "test": "node --test test/reservations.integration.test.js"
+    "test": "node --test test/reservations.integration.test.js test/redis.integration.test.js"
   },
   "keywords": [],
   "author": "",
