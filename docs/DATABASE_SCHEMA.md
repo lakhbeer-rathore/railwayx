@@ -1,5 +1,7 @@
 # Database schema observed in Phase 1
 
+Phase 6 needs no schema migration. Tracking reads train_journeys, train_stations and stations. It derives stable synthetic coordinates from station IDs, and uses existing station positions, scheduled times and day offsets. Ticks never write journey statuses or event histories.
+
 Migration 005 adds per-journey rac_capacity, passenger preference fields and rac_slot. A partial unique index guards active RAC slots. Checks forbid a RAC or waitlisted passenger from holding a seat or hold deadline, and triggers enforce slot capacity. The GiST constraint continues to protect full berth allocations for HELD and CONFIRMED passengers.
 
 Migration 004 adds the EXPIRED booking status and a partial index over HELD deadlines. The worker retains the deadline on released, expired passenger rows for historical inspection.

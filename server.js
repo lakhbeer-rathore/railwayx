@@ -1,27 +1,31 @@
 require("dotenv").config({ quiet: true });
 
 const app = require("./src/app");
+const { createServer } = require("node:http");
 const pool = require("./src/db/db");
 const { startExpiryWorker } = require("./src/services/holds.service");
 const { startRedis, stopRedis } = require("./src/redis/client");
+const { attachTracking } = require("./src/tracking/socket");
 
-function startServer({ port = Number(process.env.PORT || 3000), host } = {}) {
+function startServer({ port = Number(process.env.PORT || 3000), host, trackingOptions } = {}) {
   let stopExpiry;
   let closing;
-  const server = app.listen(port, host, () => {
+  const server = createServer(app);
+  const { io, tracker } = attachTracking(server, trackingOptions);
+  app.locals.tracker = tracker;
+  server.listen(port, host, () => {
     if (closing) return;
     console.log(`RailwayX server running on port ${server.address().port}`);
     startRedis();
     stopExpiry = startExpiryWorker();
+    tracker.start();
   });
 
   function shutdown() {
     closing ??= (async () => {
       try {
-        const drained = new Promise((resolve, reject) => {
-          server.close(error => error ? reject(error) : resolve());
-        });
-        await Promise.all([drained, stopExpiry?.()]);
+        // Socket.IO closes its transports and drains the attached HTTP server.
+        await Promise.all([tracker.stop(), stopExpiry?.(), io.close()]);
       } finally {
         stopRedis();
         await pool.end();
@@ -30,7 +34,7 @@ function startServer({ port = Number(process.env.PORT || 3000), host } = {}) {
     return closing;
   }
 
-  return { server, shutdown };
+  return { server, shutdown, tracker };
 }
 
 if (require.main === module) {

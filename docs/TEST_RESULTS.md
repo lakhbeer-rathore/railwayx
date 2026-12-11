@@ -1,5 +1,10 @@
 # Test results
 
+## Phase 6A–6C Socket.IO and simulator
+
+- `node --test test/tracking.integration.test.js`: 6 passed, zero failures or skips. Covered origin policy, invalid subscriptions, unauthorized publish, initial snapshots, room separation, unsubscribe, reconnect, overnight ETA and delay, dwell and departure, completion, cancellation and shutdown.
+- Tests used synthetic routes in the isolated PostgreSQL database with a controlled clock and no wall-clock movement delays.
+
 ## Phase 5 final verification
 
 | Check | Result |

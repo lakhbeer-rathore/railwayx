@@ -1,5 +1,11 @@
 # Decisions
 
+## Phase 6 tracking architecture
+
+- Tracking snapshots derive from PostgreSQL schedule and status plus a configurable clock and delay. Active room state is held in memory. Timetable mode reconstructs from the clock on restart, while demo mode restarts its simulated clock.
+- Station coordinates are synthetic and stable by station ID. Tracking never writes reservation state and does not use Redis for snapshots. A single instance reconstructs snapshots cheaply without event persistence.
+- Position messages are best effort. A reconnecting client subscribes again for a fresh snapshot. Arrival, departure, ETA and terminal events are emitted in the active room, with no historical replay.
+
 ## Phase 5 cache and hold decisions
 
 - Cache only public scheduled train search. Keys use `namespace:search:v<version>:<FROM>:<TO>:<YYYY-MM-DD>`. Results including empty searches expire after a short TTL. There is no catalog mutation API today. For out-of-band edits, TTL bounds normal staleness. For immediate invalidation remove exact affected keys after commit or rotate the search version across app instances after a bulk edit.
