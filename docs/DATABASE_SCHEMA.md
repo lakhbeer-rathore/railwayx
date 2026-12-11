@@ -1,0 +1,21 @@
+# Database schema observed in Phase 1
+
+Read-only catalog queries against PostgreSQL 18.6, schema public, verified these tables and constraints. This is a reference for the Phase 2 migration baseline.
+
+| Table | Observed fields and integrity |
+| --- | --- |
+| users | id PK, name, email UNIQUE, password_hash, nullable phone UNIQUE, created_at timestamp. No role field. |
+| stations | id PK, code UNIQUE, name, city, state. |
+| trains | id PK, train_number UNIQUE, name, type, nullable positive speed, running_days array defaulting to 1 through 7. |
+| train_stations | train_id and station_id FKs and composite PK, sequence unique per train, nullable arrival/departure times and nonnegative day offsets defaulting to zero. |
+| coaches | id PK, train_id FK, coach_number unique per train, coach_class, coach_type, positive capacity. |
+| seats | id PK, coach_id FK, seat_number unique per coach, nullable berth_type, seat_type. |
+| train_journeys | id PK, train_id FK, journey_date DATE, unique train/date, status SCHEDULED, RUNNING, COMPLETED or CANCELLED. |
+| bookings | id PK, user_id and journey_id FKs, unique id/journey pair, unique PNR, status PENDING, CONFIRMED, CANCELLED or FAILED, nonnegative numeric total_amount, booked_at timestamptz. |
+| booking_passengers | id PK, composite booking_id/journey_id FK to bookings, nullable seat_id FK, passenger_name, age 0–120, nullable gender, assignment status HELD, CONFIRMED or RELEASED, nullable hold_expires_at timestamptz. |
+
+`uq_active_journey_seat` is a unique B-tree on (journey_id, seat_id) for nonnull seats with HELD or CONFIRMED assignments. It applies across all stops on a journey. `bookings_pnr_key` enforces persisted PNR uniqueness. `trg_validate_passenger_seat_train` calls `validate_passenger_seat_train()` before each insert or update of seat_id or journey_id, allowing null seats and rejecting a seat from a different train. The composite foreign key separately enforces that the passenger and booking refer to the same journey.
+
+There is no segment range, RAC/wait-list schema or expiry index in the observed schema. The active-seat predicate has no deadline condition. No repository migrations or fixtures existed at audit start and no database changes were applied in Phase 1.
+
+For Phase 2, extract schema-only DDL including identities, lengths, defaults, constraints, indexes and trigger functions. Review it for environment-specific ownership, grants and sensitive values. Test from empty in a dedicated test database. Baseline an existing database only after comparing its actual schema against the reviewed migration. Use synthetic seed data and keep existing rows intact.

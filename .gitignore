@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.npmrc
+coverage/
+*.log
+*.dump
+*.backup
+*.pem
+*.key
+.aws/
