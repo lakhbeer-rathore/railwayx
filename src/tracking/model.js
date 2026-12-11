@@ -59,6 +59,7 @@ function project(route, now, settings, startedAt) {
   const elapsed = now - anchor;
   let simulated = route.start + (settings.mode === "timetable" && elapsed < 0 ? elapsed : elapsed * settings.timeScale);
   if (route.status === "COMPLETED") simulated = route.end + delay;
+  if (route.status === "CANCELLED") simulated = route.start - 1;
   const completed = simulated >= route.end + delay;
   simulated = Math.min(simulated, route.end + delay);
 

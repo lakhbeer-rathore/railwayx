@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { once } = require("node:events");
+const { EventEmitter, once } = require("node:events");
 const { randomBytes } = require("node:crypto");
 const { before, after, test } = require("node:test");
 const { io } = require("socket.io-client");
@@ -14,6 +14,7 @@ process.env.TRACKING_TIME_SCALE = "60";
 process.env.TRACKING_DELAY_MINUTES = "2";
 process.env.TRACKING_DEMO_LEAD_SECONDS = "0";
 process.env.TRACKING_ALLOWED_ORIGINS = "http://localhost:8080";
+process.env.TRACKING_INTERVAL_MS = "50";
 const pool = require("../src/db/db");
 const { startServer } = require("../server");
 
@@ -109,13 +110,21 @@ test("initial snapshot precedes updates and sockets receive only their journey r
   assert.deepEqual(a, b);
   assert.equal(c.journeyId, fixture.journeys[1]);
   assert.equal(a.etaSeconds, 182);
+  const streams = [[], [], []];
+  for (const [index, socket] of [one, two, other].entries()) {
+    socket.on("tracking:position", update => streams[index].push(update.journeyId));
+  }
   const first = receive(one, "tracking:position");
   const same = receive(two, "tracking:position");
   const different = receive(other, "tracking:position");
   await advance(60);
-  assert.equal((await first).journeyId, fixture.journeys[0]);
+  const moved = await first;
+  assert.equal(moved.journeyId, fixture.journeys[0]);
+  assert.notDeepEqual([moved.latitude, moved.longitude], [a.latitude, a.longitude]);
   assert.equal((await same).journeyId, fixture.journeys[0]);
   assert.equal((await different).journeyId, fixture.journeys[1]);
+  await Promise.all([one, two, other].map(socket => send(socket, "journey:unsubscribe", 2147483647)));
+  assert.deepEqual(streams, [[fixture.journeys[0]], [fixture.journeys[0]], [fixture.journeys[1]]]);
 
   let leaked = 0;
   one.on("tracking:position", () => leaked++);
@@ -131,12 +140,11 @@ test("initial snapshot precedes updates and sockets receive only their journey r
 });
 
 test("disconnect and resubscribe gets the current location and a single stream", async () => {
-  const socket = await connected();
+  const socket = await connected({ reconnection: true, reconnectionDelay: 50, randomizationFactor: 0 });
   await subscribe(socket, fixture.journeys[0]);
-  socket.disconnect();
-  await advance(120);
   const ready = receive(socket, "connect");
-  socket.connect();
+  socket.io.engine.close();
+  await advance(120);
   await ready;
   const recovered = await subscribe(socket, fixture.journeys[0]);
   assert.equal(recovered.movementStatus, "MOVING");
@@ -204,6 +212,111 @@ test("cancelled journeys publish a terminal snapshot without subsequent updates"
   assert.equal((await cancelled).movementStatus, "CANCELLED");
   assert.equal((await subscribe(socket, id)).etaSeconds, null);
   socket.disconnect();
+});
+
+test("socket message budget disconnects a client flooding unsupported events", async () => {
+  const socket = await connected();
+  const disconnected = receive(socket, "disconnect");
+  for (let index = 0; index < 31; index++) socket.emit("tracking:publish", {});
+  assert.equal(await disconnected, "io server disconnect");
+});
+
+test("socket caps concurrent journey subscriptions and releases capacity on unsubscribe", async () => {
+  const client = await pool.connect();
+  const journeys = fixture.journeys.slice(0, 2);
+  try {
+    for (let index = 0; index < 2; index++) journeys.push(...(await seed(client)).journeys.slice(0, 2));
+  } finally {
+    client.release();
+  }
+  const socket = await connected();
+  for (const id of journeys.slice(0, 5)) await subscribe(socket, id);
+  assert.equal((await send(socket, "journey:subscribe", journeys[5])).code, "SUBSCRIPTION_LIMIT");
+  await send(socket, "journey:unsubscribe", journeys[0]);
+  assert.equal((await subscribe(socket, journeys[5])).journeyId, journeys[5]);
+  socket.disconnect();
+});
+
+test("REST exposes simulated snapshot, route progress and ETA without private data", async () => {
+  const id = fixture.journeys[1];
+  const endpoint = `${url}/api/tracking/${id}`;
+  async function data(suffix) {
+    const response = await fetch(endpoint + suffix);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const json = await response.json();
+    assert.equal(json.success, true);
+    assert.equal(json.data.simulated, true);
+    return json.data;
+  }
+  const snapshot = await data("");
+  assert.equal(snapshot.journeyId, id);
+  assert.equal(snapshot.passengers, undefined);
+  assert.equal(snapshot.movementStatus, "MOVING");
+  const progress = await data("/progress");
+  assert.deepEqual(progress.stops.map(stop => stop.code), [fixture.from, fixture.via, fixture.to]);
+  assert.deepEqual(progress.stops.map(stop => stop.progressStatus), ["LAST_REPORTED", "UPCOMING", "UPCOMING"]);
+  assert.equal(progress.progressPercent, snapshot.progressPercent);
+  const eta = await data("/eta");
+  assert.equal(eta.scheduledArrivalAt, "2030-03-02T19:30:00.000Z");
+  assert.equal(eta.estimatedArrivalAt, "2030-03-02T19:32:00.000Z");
+  assert.equal(eta.etaSeconds, 172);
+  assert.equal((await fetch(`${url}/api/tracking/invalid`)).status, 400);
+  assert.equal((await fetch(`${url}/api/tracking/2147483647`)).status, 404);
+});
+
+test("tracking demo and its local assets are served over HTTP", async () => {
+  const response = await fetch(`${url}/tracking/`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-security-policy"), /default-src 'self'/);
+  assert.match(await response.text(), /Simulated locations and arrivals/);
+  for (const asset of ["/tracking/demo.js", "/tracking/style.css", "/socket.io/socket.io.js"]) {
+    const served = await fetch(url + asset);
+    assert.equal(served.status, 200);
+    assert.ok((await served.text()).length > 0);
+  }
+});
+
+test("timetable mode projects deterministically from the scheduled origin", async () => {
+  const { getJourney } = require("../src/tracking/repository");
+  const { prepareJourney, project } = require("../src/tracking/model");
+  const route = prepareJourney(await getJourney(fixture.journeys[1]));
+  const options = { mode: "timetable", timeScale: 2, delayMinutes: 0 };
+  const beforeDeparture = project(route, route.start - 60000, options, started).snapshot;
+  assert.equal(beforeDeparture.movementStatus, "SCHEDULED");
+  assert.equal(beforeDeparture.etaSeconds, 5460);
+  const halfway = project(route, route.start + 45 * 60000, options, started).snapshot;
+  assert.equal(halfway.movementStatus, "MOVING");
+  assert.equal(halfway.progressPercent, 25);
+  assert.deepEqual(project(route, route.start + 45 * 60000, options, started + 60000).snapshot, halfway);
+});
+
+test("the periodic scheduler produces updates and stops after shutdown", async () => {
+  const { createTracker } = require("../src/tracking/tracker");
+  const events = new EventEmitter();
+  let clock = started;
+  let emitted = 0;
+  const tracker = createTracker({
+    clock: () => clock, hasSubscribers: () => true, closeRoom: () => {},
+    publish: (id, event, payload) => {
+      emitted++;
+      events.emit(event, payload);
+    },
+  });
+  const id = fixture.journeys[1];
+  try {
+    tracker.watch(await tracker.read(id));
+    const update = receive(events, "tracking:position");
+    clock += 60000;
+    tracker.start();
+    assert.equal((await update).journeyId, id);
+  } finally {
+    await tracker.stop();
+  }
+  const before = emitted;
+  clock += 60000;
+  await tracker.tick();
+  assert.equal(emitted, before);
 });
 
 test("application shutdown closes active sockets and HTTP", async () => {

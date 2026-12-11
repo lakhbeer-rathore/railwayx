@@ -1,5 +1,15 @@
 # Test results
 
+## Phase 6 final verification
+
+| Check | Observed result |
+| --- | --- |
+| `npm.cmd test` with TEST_REDIS_URL on isolated loopback port 16379 | 52 passed, zero failed or skipped. All 40 existing reservation, auth and Redis tests passed. |
+| `node --test test/tracking.integration.test.js` after the final response header check | 12 passed, zero failed or skipped. Verified real Socket.IO subscriptions, reconnect, room separation, transport origins, caps, terminal events and graceful shutdown. |
+| Simulator and demo | Verified timetable projection, overnight ETA, fixed delay, arrival/departure, live scheduler, REST no-store views and delivery of all local demo assets. The browser host and native bridge were unavailable, so visual rendering was not verified. |
+| `npm.cmd audit --fetch-retries=0` | Initially reported three high findings in the Socket.IO development client's dependency chain. Added a scoped engine.io-client override and refreshed the lockfile. With ws 8.23.2 resolved for server and client, final audit reported zero vulnerabilities. [Advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) |
+| `git diff --check`, `node --check public/tracking/demo.js`, `git check-ignore -- .env` | Passed. Local credentials stayed ignored. |
+
 ## Phase 6A–6C Socket.IO and simulator
 
 - `node --test test/tracking.integration.test.js`: 6 passed, zero failures or skips. Covered origin policy, invalid subscriptions, unauthorized publish, initial snapshots, room separation, unsubscribe, reconnect, overnight ETA and delay, dwell and departure, completion, cancellation and shutdown.

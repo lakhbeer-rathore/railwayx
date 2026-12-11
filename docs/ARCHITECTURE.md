@@ -34,3 +34,7 @@ The public train-search service reads from Redis before querying PostgreSQL. Red
 The rate-limit middleware atomically increments an expiring Redis counter by endpoint and identity. Registration, login, search and availability use the socket peer IP. Booking creation uses the verified JWT user ID. The auth endpoints also enforce a bounded local counter. Search, availability and booking creation proceed if a Redis counter is unavailable. Database constraints still decide what a booking request can allocate.
 
 Application shutdown stops and awaits the expiry worker, drains HTTP, closes the Redis connection or reconnect attempt, and ends the PostgreSQL pool.
+
+## Simulated tracking
+
+Socket.IO shares the HTTP server. Public snapshot, progress and ETA views live under /api/tracking, and the demo is served under /tracking/. Subscriptions isolate broadcasts in journey rooms. A single bounded scheduler walks active subscribed journeys, batches PostgreSQL status reads and stops tracking cancelled or completed journeys. Shutdown closes Socket.IO, HTTP, the scheduler and expiry worker before releasing Redis and PostgreSQL. [Tracking contract and demo](TRACKING.md)

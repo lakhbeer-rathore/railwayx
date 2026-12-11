@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RailwayX train tracking</title>
+  <link rel="stylesheet" href="/tracking/style.css">
+  <script defer src="/socket.io/socket.io.js"></script>
+  <script defer src="/tracking/demo.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="brand">RailwayX</p>
+      <h1>Train tracking</h1>
+      <p class="description">Simulated locations and arrivals for demonstration.</p>
+    </header>
+
+    <form id="subscription">
+      <label for="journey">Journey ID</label>
+      <div class="controls">
+        <input id="journey" name="journey" type="number" min="1" max="2147483647" step="1" required>
+        <button type="submit">Subscribe</button>
+        <button id="unsubscribe" class="secondary" type="button" disabled>Unsubscribe</button>
+      </div>
+    </form>
+    <div class="status-line">
+      <span id="connection" role="status">Connecting</span>
+      <p id="message" role="status">Enter an ID from train search or the development seed output.</p>
+    </div>
+
+    <section class="snapshot" aria-label="Simulated journey snapshot">
+      <h2 id="movement">Awaiting journey</h2>
+      <div class="progress-label">
+        <label for="progress">Journey progress</label>
+        <output id="percent" for="progress">0%</output>
+      </div>
+      <progress id="progress" value="0" max="100"></progress>
+      <dl>
+        <div><dt>Last station</dt><dd id="last">—</dd></div>
+        <div><dt>Next station</dt><dd id="next">—</dd></div>
+        <div><dt>Speed</dt><dd id="speed">—</dd></div>
+        <div><dt>Coordinates</dt><dd id="coordinates">—</dd></div>
+        <div><dt>Estimated arrival (IST)</dt><dd id="eta">—</dd></div>
+        <div><dt>Simulated delay</dt><dd id="delay">—</dd></div>
+      </dl>
+    </section>
+  </main>
+</body>
+</html>

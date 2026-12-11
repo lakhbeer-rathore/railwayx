@@ -96,7 +96,8 @@ function createTracker({ clock = Date.now, autoTick = true, hasSubscribers, publ
     stopped = true;
     clearTimeout(timer);
     watched.clear();
-    await running;
+    // The scheduler or test caller already handles an in-flight tick's result.
+    await running?.catch(() => {});
   }
 
   return { read, watch, prune, tick, start, stop };
