@@ -1,5 +1,10 @@
 # Test results
 
+## Phase 7A–7D tracing, readiness and security
+
+- `node --test test/hardening.integration.test.js` passed all seven focused cases, including true TCP proxy disconnect/stall, recovery, safe logs, browser security headers, CORS and generic correlated errors.
+- Early focused runs failed because the PostgreSQL test proxy was missing its socket pipe. After fixing it, terminating a checked-out probe revealed a PostgreSQL client error event during teardown. The probe now handles that event and discards the connection on timeout. The corrected runs had zero failures or skips.
+
 ## Phase 6 final verification
 
 | Check | Observed result |

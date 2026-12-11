@@ -1,5 +1,6 @@
 const { createClient } = require("redis");
 const config = require("../config/redis");
+const { logger } = require("../observability/logger");
 
 let client;
 let stopping = false;
@@ -18,9 +19,10 @@ function startRedis() {
   client = connection;
 
   let lastWarning = 0;
+  connection.on("ready", () => logger.info({ event: "redis.ready" }, "Redis connection ready"));
   connection.on("error", () => {
     if (!stopping && Date.now() - lastWarning >= 30000) {
-      console.warn("Redis unavailable; using fallback policies");
+      logger.warn({ event: "redis.unavailable" }, "Redis unavailable; fallback active");
       lastWarning = Date.now();
     }
   });

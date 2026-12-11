@@ -8,6 +8,8 @@ const express = require("express");
 
 const config = isolatedConfig("test");
 process.env.DB_NAME = config.database;
+process.env.NODE_ENV = "test";
+process.env.LOG_LEVEL = "warn";
 process.env.JWT_SECRET = crypto.randomBytes(32).toString("hex");
 process.env.JWT_ACCESS_TTL_SECONDS = "900";
 process.env.SEAT_HOLD_SECONDS = "120";

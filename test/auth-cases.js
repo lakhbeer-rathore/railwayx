@@ -64,11 +64,14 @@ module.exports = function authCases({ request, jsonRequest, pool, getFixture, ge
     const legacyEmail = `legacy-${email}`;
     await pool.query("INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3)",
       ["Legacy fixture", legacyEmail, "unusable-old-placeholder"]);
-    const wrong = await request("/auth/login", 401, jsonRequest({ email, password: "incorrect" }));
-    assert.deepEqual(await request("/auth/login", 401,
-      jsonRequest({ email: `missing-${email}`, password })), wrong);
-    assert.deepEqual(await request("/auth/login", 401,
-      jsonRequest({ email: legacyEmail, password })), wrong);
+    for (const [loginEmail, suppliedPassword] of [[email, "incorrect"], [`missing-${email}`, password],
+      [legacyEmail, password]]) {
+      const { requestId, ...error } = await request("/auth/login", 401, jsonRequest({
+        email: loginEmail, password: suppliedPassword,
+      }));
+      assert.match(requestId, /^[a-f0-9-]{36}$/);
+      assert.deepEqual(error, { success: false, code: "UNAUTHENTICATED", message: "Invalid email or password" });
+    }
     await request("/auth/register", 409, jsonRequest({ ...registration, email: legacyEmail }));
   });
 
@@ -119,8 +122,9 @@ module.exports = function authCases({ request, jsonRequest, pool, getFixture, ge
       bookingRequest([passenger(fixture.seats[0])], fixture.journeys[1], { userId: fixture.userId }), token);
     assert.equal(booking.user_id, user.id);
     for (const path of [`/bookings/${booking.id}`, `/bookings/pnr/${booking.pnr}`]) {
-      const denied = await request(path, 404, undefined, getOwnerToken());
-      assert.deepEqual(denied, { success: false, message: "Booking not found" });
+      const { requestId, ...denied } = await request(path, 404, undefined, getOwnerToken());
+      assert.match(requestId, /^[a-f0-9-]{36}$/);
+      assert.deepEqual(denied, { success: false, code: "NOT_FOUND", message: "Booking not found" });
       assert.equal((await request(path, 200, undefined, token)).data.id, booking.id);
     }
     for (const action of ["confirm", "cancel"]) {

@@ -1,5 +1,11 @@
 # Decisions
 
+## Phase 7 security and tracing
+
+- Generate a server UUID for every Express request. Log only method, route template, status, duration and correlation ID, plus sanitized event metadata. Pino removes known sensitive fields as a second layer.
+- Liveness has no dependency check. Readiness requires PostgreSQL and reports optional Redis failure as degraded HTTP 200. Bounded shared probes avoid unbounded queueing and discard stalled PostgreSQL connections.
+- HTTP and Socket.IO browser origins use exact allowlists plus same-origin. HTTP trusts no proxy by default. Explicit proxy addresses/CIDRs can supply client IP only when the configured proxy overwrites the forwarding headers. Public sockets are still read-only.
+
 ## Phase 6 tracking architecture
 
 - Tracking snapshots derive from PostgreSQL schedule and status plus a configurable clock and delay. Active room state is held in memory. Timetable mode reconstructs from the clock on restart, while demo mode restarts its simulated clock.

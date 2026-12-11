@@ -1,11 +1,7 @@
-require("dotenv").config({ quiet: true });
+const { integer } = require("./env");
 
 function integerSetting(name, fallback, max) {
-  const value = process.env[name] ?? String(fallback);
-  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > max) {
-    throw new Error(`${name} must be an integer from 1 to ${max}`);
-  }
-  return Number(value);
+  return integer(name, fallback, 1, max);
 }
 
 const url = process.env.REDIS_URL?.trim();

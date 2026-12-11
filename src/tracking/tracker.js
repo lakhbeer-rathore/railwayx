@@ -2,6 +2,7 @@ const config = require("./config");
 const { getJourney, journeyStatuses } = require("./repository");
 const { prepareJourney, project, crossings, terminal } = require("./model");
 const { HttpError } = require("../http");
+const { logger, safeErrorCode } = require("../observability/logger");
 
 function createTracker({ clock = Date.now, autoTick = true, hasSubscribers, publish, closeRoom }) {
   const startedAt = clock();
@@ -81,7 +82,7 @@ function createTracker({ clock = Date.now, autoTick = true, hasSubscribers, publ
       try {
         await tick();
       } catch (error) {
-        console.error("Tracking update failed", error.code || error.name);
+        logger.error({ event: "tracking.failed", causeCode: safeErrorCode(error) }, "Tracking update failed");
       } finally {
         if (!stopped) schedule();
       }

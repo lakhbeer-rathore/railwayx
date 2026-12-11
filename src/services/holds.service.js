@@ -1,16 +1,10 @@
 const { inTransaction } = require("../db/transaction");
 const { promoteReservations } = require("./reservationQueue.service");
+const { logger, safeErrorCode } = require("../observability/logger");
+const { integer } = require("../config/env");
 
-function integerSetting(key, fallback, max) {
-  const value = process.env[key] ?? String(fallback);
-  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > max) {
-    throw new Error(`${key} must be an integer between 1 and ${max}`);
-  }
-  return Number(value);
-}
-
-const holdSeconds = integerSetting("SEAT_HOLD_SECONDS", 600, 86400);
-const sweepMilliseconds = integerSetting("SEAT_EXPIRY_SWEEP_MS", 5000, 300000);
+const holdSeconds = integer("SEAT_HOLD_SECONDS", 600, 1, 86400);
+const sweepMilliseconds = integer("SEAT_EXPIRY_SWEEP_MS", 5000, 1, 300000);
 
 async function expireNextJourney() {
   return inTransaction(async client => {
@@ -69,9 +63,10 @@ function startExpiryWorker(intervalMs = sweepMilliseconds) {
   }
   async function tick() {
     try {
-      await expireHolds();
+      const expired = await expireHolds();
+      if (expired) logger.info({ event: "holds.expired", expired }, "Expired booking holds released");
     } catch (error) {
-      console.error("Seat expiry sweep failed", error.code || error.name);
+      logger.error({ event: "holds.failed", causeCode: safeErrorCode(error) }, "Seat expiry sweep failed");
     } finally {
       if (!stopped) schedule();
     }

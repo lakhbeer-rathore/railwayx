@@ -50,7 +50,7 @@ function rateLimit(bucket) {
   return async (req, res, next) => {
     const identity = bucket === "booking"
       ? String(req.user.id)
-      : (req.socket.remoteAddress ?? "unknown").replace(/^::ffff:/i, "");
+      : (req.ip ?? req.socket.remoteAddress ?? "unknown").replace(/^::ffff:/i, "");
     const hash = createHash("sha256").update(identity).digest("hex");
     const key = `${config.namespace}:rate:${bucket}:${hash}`;
 

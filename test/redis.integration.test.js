@@ -19,6 +19,9 @@ function redisCases(targetUrl) {
   assert.equal(target.hostname, "127.0.0.1", "Use a dedicated loopback Redis instance");
 
   process.env.DB_NAME = isolatedConfig("test").database;
+  process.env.NODE_ENV = "test";
+  process.env.LOG_LEVEL = "warn";
+  process.env.TRUSTED_PROXY_CIDRS = "";
   process.env.JWT_SECRET = randomBytes(32).toString("hex");
   process.env.JWT_ACCESS_TTL_SECONDS = "900";
   process.env.SEAT_EXPIRY_SWEEP_MS = "300000";
@@ -206,10 +209,14 @@ function redisCases(targetUrl) {
   });
 
   test("cache falls back during Redis outage and recovers after reconnect", async () => {
+    assert.equal((await request("/ready")).body.dependencies.redis, "up");
     await request(search());
     setOffline(true);
     try {
       await until(async () => await command(redis => redis.ping()) === undefined);
+      const ready = (await request("/ready")).body;
+      assert.equal(ready.status, "degraded");
+      assert.deepEqual(ready.dependencies, { postgres: "up", redis: "down" });
       await rename("During Redis outage");
       assert.equal((await request(search())).body.data[0].name, "During Redis outage");
       await inspector.del(key());

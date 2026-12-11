@@ -17,6 +17,7 @@ function originAllowed(req) {
 
 function attachTracking(server, options) {
   const io = new Server(server, {
+    serveClient: config.serveClient,
     maxHttpBufferSize: 4096,
     cors: { origin: (origin, done) => done(null, config.allowedOrigins.has(origin)) },
     allowRequest: (req, done) => done(null, originAllowed(req) && (io.engine?.clientsCount ?? 0) < 256),

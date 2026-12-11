@@ -7,6 +7,8 @@ const { isolatedConfig } = require("../db/setup");
 const { seed } = require("../db/seed");
 
 process.env.DB_NAME = isolatedConfig("test").database;
+process.env.NODE_ENV = "test";
+process.env.LOG_LEVEL = "warn";
 process.env.JWT_SECRET = randomBytes(32).toString("hex");
 process.env.REDIS_URL = "";
 process.env.TRACKING_MODE = "demo";

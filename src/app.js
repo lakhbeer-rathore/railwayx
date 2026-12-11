@@ -9,34 +9,43 @@ const journeysRoutes = require("./routes/journeys.routes");
 const bookingsRoutes = require("./routes/bookings.routes");
 const authRoutes = require("./routes/auth.routes");
 const trackingRoutes = require("./routes/tracking.routes");
-const { handleError } = require("./http");
+const { handleError, notFound } = require("./http");
+const { requestTracing } = require("./middleware/requestTracing");
+const { liveness, readiness } = require("./observability/health");
+const config = require("./config/runtime");
+const { headers, httpCors } = require("./middleware/security");
 
 const app = express();
+app.disable("x-powered-by");
+app.set("trust proxy", config.trustedProxies.length ? config.trustedProxies : false);
 
-app.use(express.json());
-app.use("/api/auth", authRoutes);
-app.use("/api/tracking", trackingRoutes);
-app.use("/api/bookings", bookingsRoutes);
-app.use("/api/trains/search",trainSearchRoutes);
-app.use("/api/trains",trainsRoutes);
-app.use("/api/stations", stationsRoutes);
-app.use("/api/coaches",coachesRoutes);
-app.use("/api/seats",seatsRoutes);
-app.use("/api/journeys",journeysRoutes);
-app.use("/tracking", express.static(path.join(__dirname, "../public/tracking"), {
-  setHeaders(res) {
-    res.setHeader("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
-  },
-}));
+app.use(requestTracing);
+app.use(headers, httpCors);
+app.use(express.json({ limit: config.jsonLimitBytes }));
+function mount(prefix, router) {
+  app.use(prefix, (req, res, next) => {
+    req.logRouteBase = prefix;
+    next();
+  }, router);
+}
+mount("/api/auth", authRoutes);
+mount("/api/tracking", trackingRoutes);
+mount("/api/bookings", bookingsRoutes);
+mount("/api/trains/search", trainSearchRoutes);
+mount("/api/trains", trainsRoutes);
+mount("/api/stations", stationsRoutes);
+mount("/api/coaches", coachesRoutes);
+mount("/api/seats", seatsRoutes);
+mount("/api/journeys", journeysRoutes);
+if (config.trackingDemoEnabled) {
+  const demo = express.static(path.join(__dirname, "../public/tracking"));
+  mount("/tracking", demo);
+}
 
 
-app.get("/api/health", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "RailwayX backend is running",
-  });
-});
+app.get("/api/health", liveness);
+app.get("/api/ready", readiness);
 
-app.use(handleError);
+app.use(notFound, handleError);
 
 module.exports = app;
