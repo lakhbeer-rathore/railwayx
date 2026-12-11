@@ -1,5 +1,10 @@
 # Test results
 
+## Phase 2 database milestone
+
+- PostgreSQL 18.6 schema-only pg_dump succeeded. Test and original exports differed in PostgreSQL's equivalent status-array casts. Normalized comparison passed after excluding the migration ledger and dump wrappers.
+- `node db/setup.js test` created and migrated railwayx_test. Repeated invocation and a synthetic seed transaction passed.
+
 ## Phase 1, 11 December 2026
 
 | Check | Observed result |

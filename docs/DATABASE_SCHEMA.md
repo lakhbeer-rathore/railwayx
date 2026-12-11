@@ -1,5 +1,7 @@
 # Database schema observed in Phase 1
 
+Phase 2 captured these definitions in db/migrations/001_baseline.sql. The local setup runner adds public.railwayx_schema_migrations with version, checksum and applied_at. No application table definitions changed from the captured baseline.
+
 Read-only catalog queries against PostgreSQL 18.6, schema public, verified these tables and constraints. This is a reference for the Phase 2 migration baseline.
 
 | Table | Observed fields and integrity |

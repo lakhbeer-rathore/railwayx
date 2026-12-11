@@ -1,0 +1,95 @@
+const { createHash } = require("node:crypto");
+const { readFile, readdir } = require("node:fs/promises");
+const path = require("node:path");
+const { Client } = require("pg");
+require("dotenv").config({ quiet: true });
+
+function isolatedConfig(mode) {
+  const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, TEST_DB_NAME } = process.env;
+  const database = mode === "test" ? TEST_DB_NAME || "railwayx_test" : DB_NAME;
+  const suffix = mode === "test" ? "_test" : "_dev";
+
+  if (!["localhost", "127.0.0.1", "::1"].includes(DB_HOST) ||
+      !DB_USER || !/^[a-z][a-z0-9_]{0,56}$/.test(database || "") ||
+      !database.endsWith(suffix) || (mode === "test" && database === DB_NAME)) {
+    throw new Error("Use explicit local database settings and a distinct _dev or _test database");
+  }
+
+  return { host: DB_HOST, port: DB_PORT || 5432, user: DB_USER,
+    password: DB_PASSWORD, database };
+}
+
+async function migrate(client, database) {
+  const identity = await client.query("SELECT current_database() AS name");
+  if (identity.rows[0].name !== database) throw new Error("Unexpected database identity");
+
+  await client.query("BEGIN");
+  try {
+    await client.query("SELECT pg_advisory_xact_lock(180021)");
+    await client.query(`CREATE TABLE IF NOT EXISTS public.railwayx_schema_migrations (
+      version text PRIMARY KEY, checksum text NOT NULL,
+      applied_at timestamptz NOT NULL DEFAULT now()
+    )`);
+    const directory = path.join(__dirname, "migrations");
+    for (const version of (await readdir(directory)).filter(name => /^\d+_.*\.sql$/.test(name)).sort()) {
+      const sql = (await readFile(path.join(directory, version), "utf8")).replace(/\r\n/g, "\n");
+      const checksum = createHash("sha256").update(sql).digest("hex");
+      const result = await client.query(
+        "SELECT checksum FROM public.railwayx_schema_migrations WHERE version = $1", [version]
+      );
+      if (result.rowCount) {
+        if (result.rows[0].checksum !== checksum) throw new Error(`Migration changed: ${version}`);
+        continue;
+      }
+      await client.query(sql);
+      await client.query(
+        "INSERT INTO public.railwayx_schema_migrations (version, checksum) VALUES ($1, $2)",
+        [version, checksum]
+      );
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
+
+async function setup(mode) {
+  const config = isolatedConfig(mode);
+  const maintenance = new Client({ ...config, database: "postgres" });
+  await maintenance.connect();
+  try {
+    const existing = await maintenance.query("SELECT 1 FROM pg_database WHERE datname = $1", [config.database]);
+    if (!existing.rowCount) {
+      try {
+        // The database name is restricted to lowercase identifier characters above.
+        await maintenance.query(`CREATE DATABASE "${config.database}"`);
+      } catch (error) {
+        if (error.code !== "42P04" && error.code !== "23505") throw error;
+      }
+    }
+  } finally {
+    await maintenance.end();
+  }
+
+  const client = new Client(config);
+  await client.connect();
+  try {
+    await migrate(client, config.database);
+    if (mode === "dev") console.log(await require("./seed").seed(client));
+    console.log(`Ready: ${config.database}`);
+  } finally {
+    await client.end();
+  }
+}
+
+if (require.main === module) {
+  const mode = process.argv[2];
+  if (!["dev", "test"].includes(mode)) throw new Error("Expected dev or test");
+  setup(mode).catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { isolatedConfig };

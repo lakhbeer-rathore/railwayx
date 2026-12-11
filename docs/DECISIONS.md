@@ -2,6 +2,8 @@
 
 ## Established
 
+- Local setup targets dedicated _dev and _test databases. The migration runner records version and checksum in PostgreSQL and never silently adopts an existing schema.
+
 - Keep JavaScript CommonJS and the Express modular monolith.
 - PostgreSQL is authoritative for booking, assignment and transitions. Redis can serve derived reads or operational limits. Reservation writes recheck PostgreSQL.
 - Preserve existing records and use versioned migrations. Test database writes in isolated PostgreSQL with synthetic fixtures.
