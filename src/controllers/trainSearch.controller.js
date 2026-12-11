@@ -1,50 +1,29 @@
-
 const trainSearchService = require("../services/trainSearch.service");
+const { HttpError } = require("../http");
+
+function stationCode(value) {
+  if (typeof value !== "string" || !/^[a-z0-9]{1,10}$/i.test(value.trim())) return null;
+  return value.trim().toUpperCase();
+}
+
+function validDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) {
+    return false;
+  }
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
 
 async function searchTrains(req, res) {
-  try {
-    const { from, to, date } = req.query;
+  const from = stationCode(req.query.from);
+  const to = stationCode(req.query.to);
+  const { date } = req.query;
+  if (!from || !to) throw new HttpError(400, "Valid from and to station codes are required");
+  if (from === to) throw new HttpError(400, "Source and destination must be different");
+  if (!validDate(date)) throw new HttpError(400, "date must be a valid calendar date in YYYY-MM-DD format");
 
-    if (!from || !to || !date) {
-      return res.status(400).json({
-        success: false,
-        message: "from, to and date are required",
-      });
-    }
-
-    if (from === to) {
-      return res.status(400).json({
-        success: false,
-        message: "Source and destination must be different",
-      });
-    }
-
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return res.status(400).json({
-        success: false,
-        message: "date must use YYYY-MM-DD format",
-      });
-    }
-
-    const trains = await trainSearchService.searchTrains(
-      from.toUpperCase(),
-      to.toUpperCase(),
-      date
-    );
-
-    return res.status(200).json({
-      success: true,
-      count: trains.length,
-      data: trains,
-    });
-  } catch (error) {
-    console.error("Error searching trains:", error.message);
-
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
-  }
+  const data = await trainSearchService.searchTrains(from, to, date);
+  return res.json({ success: true, count: data.length, data });
 }
 
 module.exports = { searchTrains };

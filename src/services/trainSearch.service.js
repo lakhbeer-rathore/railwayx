@@ -16,7 +16,7 @@ async function searchTrains(from, to, date) {
       fs.departure_day,
       ts.arrival_day,
       j.id AS journey_id,
-      j.journey_date,
+      to_char(j.journey_date, 'YYYY-MM-DD') AS journey_date,
       j.status
     FROM trains t
     JOIN train_stations fs ON fs.train_id = t.id

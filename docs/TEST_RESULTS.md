@@ -1,5 +1,20 @@
 # Test results
 
+## Phase 2 reservation milestone
+
+| Command or check | Result |
+| --- | --- |
+| `node db/setup.js dev` with DB_NAME=railwayx_phase2_dev | Created a separate development database, applied migration 001 and inserted a synthetic fixture. |
+| `npm.cmd test` | Ten passed, zero failed or skipped on PostgreSQL 18.6. Repeated after the final hold timestamp change. |
+| `TZ=Asia/Kolkata` with `npm.cmd test` | Ten passed, zero failed or skipped. The run date stayed a calendar string. |
+| Isolation check | Configuration rejected the original database as a test target. A read-only check of the original found the same two bookings and two passenger rows as Phase 1 and no migration ledger. |
+| Search and availability | Verified scheduled run dates, stop order, overnight departure metadata, leap date validity, normalized station codes, invalid dates, coach and class inventory, and foreign coach rejection. |
+| Booking lifecycle | Verified multi-passenger booking, ID and case-insensitive PNR lookup, confirm/cancel, released seat reuse, malformed requests and invalid seat/journey/user IDs. |
+| Atomicity and concurrency | Verified rollback after the second passenger hit an active-seat conflict. Two simultaneous HTTP requests produced 201 and 409, with one committed assignment per journey. The same physical seat was bookable on a different date. |
+| Legacy holds and PNR | Mixed and expired holds returned 409 without partially confirming. Availability agreed with the index for simulated legacy drift. Forced PNR collisions retried and stopped after five attempts. |
+| `npm.cmd update body-parser qs --no-fund --fetch-retries=0` and `npm.cmd ls body-parser qs` | Updated to body-parser 2.4.0 and qs 6.17.2 under Express 5.3.0. |
+| `npm.cmd audit --omit=dev --fetch-retries=0` | Passed. npm reported zero known vulnerabilities. |
+
 ## Phase 2 database milestone
 
 - PostgreSQL 18.6 schema-only pg_dump succeeded. Test and original exports differed in PostgreSQL's equivalent status-array casts. Normalized comparison passed after excluding the migration ledger and dump wrappers.

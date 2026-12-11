@@ -9,10 +9,15 @@
 - Preserve existing records and use versioned migrations. Test database writes in isolated PostgreSQL with synthetic fixtures.
 - Treat read-only runtime results, SQL catalog findings, source inspection and untested behavior as separate evidence. Phase 1 adds documentation and Git hygiene only.
 
+## Phase 2 reservation decisions
+
+- Search date remains the scheduled run's origin date for compatibility. Overnight stops expose departure_day so consumers can derive boarding dates.
+- New bookings require one distinct seat per passenger. Legacy unseated rows remain readable and cancellable. Confirmation requires all passengers to have an unexpired hold.
+- Availability follows the partial unique index. Conflicting legacy records are surfaced as unavailable until reviewed. Phase 2 never rewrites legacy data automatically.
+- PNRs use 20 hexadecimal characters from 10 random bytes. The named unique constraint scopes collision retries to the PNR only. Five unsuccessful attempts return 503.
+
 ## Proposed for later phases
 
-- Phase 2 should define date semantics explicitly. The current query interprets date as journey_date. If the product uses boarding date, account for departure_day at the source and cover overnight departures.
-- Phase 2 should require seated passengers for the current reservation flow once compatibility with existing records is assessed. Phase 4 should add explicit RAC and wait-list statuses and rules.
 - Phase 4 should evaluate half-open ranges [boarding sequence, alighting sequence) and a PostgreSQL exclusion constraint for active same-seat overlaps. Assess btree_gist availability, backfill old records conservatively as whole journeys and verify migration safety before replacing the old unique index.
-- Expiry should use PostgreSQL state changes and consistent locking with confirmation. Decide the expiry batch policy, clock and legacy handling before adopting a worker. Decide whether to reject elapsed holds in Phase 2 as an immediate correctness fix and implement automatic release in Phase 4.
+- Automatic expiry should use PostgreSQL state changes and consistent locking with confirmation. Decide the expiry batch policy and legacy handling before adding a worker.
 - Tracking uses simulated location updates unless an authorized live source becomes available.

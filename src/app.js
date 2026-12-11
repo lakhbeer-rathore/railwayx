@@ -6,6 +6,7 @@ const coachesRoutes = require("./routes/coaches.routes");
 const seatsRoutes = require("./routes/seats.routes");
 const journeysRoutes = require("./routes/journeys.routes");
 const bookingsRoutes = require("./routes/bookings.routes");
+const { handleError } = require("./http");
 
 const app = express();
 
@@ -25,5 +26,7 @@ app.get("/api/health", (req, res) => {
     message: "RailwayX backend is running",
   });
 });
+
+app.use(handleError);
 
 module.exports = app;

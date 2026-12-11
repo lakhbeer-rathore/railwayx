@@ -1,41 +1,20 @@
-
-const journeysService = require("../services/journeys.service");
+const journeys = require("../services/journeys.service");
+const { HttpError, parseId } = require("../http");
 
 async function getJourneySeats(req, res) {
-  try {
-    const journeyId = Number(req.params.journeyId);
-    const coachId = Number(req.query.coachId);
-
-    if (
-      !Number.isInteger(journeyId) || journeyId <= 0 ||
-      !Number.isInteger(coachId) || coachId <= 0
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Valid journeyId and coachId are required",
-      });
-    }
-
-    const seats = await journeysService.getJourneySeats(
-      journeyId,
-      coachId
-    );
-
-    return res.status(200).json({
-      success: true,
-      journeyId,
-      coachId,
-      count: seats.length,
-      data: seats,
-    });
-  } catch (error) {
-    console.error("Error fetching journey seats:", error.message);
-
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
+  const journeyId = parseId(req.params.journeyId);
+  const { coachId: coachQuery, coachClass: classQuery } = req.query;
+  const coachId = parseId(coachQuery);
+  const coachClass = typeof classQuery === "string" ? classQuery.trim().toUpperCase() : "";
+  const validClass = /^[A-Z0-9][A-Z0-9 _-]{0,19}$/.test(coachClass);
+  if (!journeyId || (coachQuery === undefined ? !validClass : !coachId || classQuery !== undefined)) {
+    throw new HttpError(400, "A valid journeyId and exactly one of coachId or coachClass are required");
   }
+
+  const data = await journeys.getJourneySeats(journeyId, coachId, coachId ? null : coachClass);
+  return res.json({
+    success: true, journeyId, ...(coachId ? { coachId } : { coachClass }), count: data.length, data,
+  });
 }
 
 module.exports = { getJourneySeats };
