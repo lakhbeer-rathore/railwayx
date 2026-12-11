@@ -8,6 +8,14 @@ From the extracted folder, run `./redis-server.exe --bind 127.0.0.1 --port 6380 
 
 REDIS_CONNECT_TIMEOUT_MS defaults to 1000 and REDIS_COMMAND_TIMEOUT_MS to 250. The process reconnects with node-redis backoff and skips offline command queuing. Use a separate REDIS_NAMESPACE for each environment sharing a Redis instance.
 
+For the complete suite in Windows PowerShell, set `$env:TEST_REDIS_URL = 'redis://127.0.0.1:16379'` and run `npm.cmd test` after preparing the isolated PostgreSQL test database. The live tests use a random Redis namespace and simulate outages through their own loopback TCP proxy. Omitting TEST_REDIS_URL runs the PostgreSQL suite and explicitly skips the live Redis group. Never point the test variable at a shared production service.
+
+Search keys look like `railwayx:local:search:v1:[local reference example omitted]:[local reference example omitted]:2030-03-01`. REDIS_SEARCH_TTL_SECONDS defaults to 60. After a schedule commit, delete only exact affected keys if known. For bulk changes or urgent invalidation, bump REDIS_SEARCH_CACHE_VERSION and restart app instances together so in-flight readers using the previous version cannot refill the new namespace. Old keys expire naturally. The key date is the journey's scheduled origin date.
+
+Rate configuration defaults to a 60-second RATE_LIMIT_WINDOW_SECONDS. The defaults per window are registration 10, login 20, search 120, availability 120, and booking creation 30. Use the RATE_LIMIT_* variables in .env.example to set thresholds. The API returns HTTP 429 and Retry-After after the configured threshold. For a Redis ACL, allow GET/SET and the small EVAL limiter with INCR/PTTL/PEXPIRE scoped to the app namespace. Keep credentials in the ignored environment configuration.
+
+## PostgreSQL and application
+
 Install Node.js 24 and PostgreSQL 18, then run `npm ci`. For a fresh configuration, copy .env.example to .env and enter local PostgreSQL credentials. Keep an existing .env intact. Use a dedicated empty database ending in _dev for synthetic development data. Use a different database ending in _test for integration tests.
 
 Generate a 32-byte random JWT signing key encoded as 64 hex characters and set JWT_SECRET in the ignored .env. For a one-session PowerShell key, run `$env:JWT_SECRET = node -p "require('node:crypto').randomBytes(32).toString('hex')"`. JWT_ACCESS_TTL_SECONDS defaults to 900 and accepts 60–3600. The application fails at startup if the key or lifetime is invalid. The integration suite uses a randomly generated key in its own process.

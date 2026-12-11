@@ -4,6 +4,8 @@
 
 - Cache only public scheduled train search. Keys use `namespace:search:v<version>:<FROM>:<TO>:<YYYY-MM-DD>`. Results including empty searches expire after a short TTL. There is no catalog mutation API today. For out-of-band edits, TTL bounds normal staleness. For immediate invalidation remove exact affected keys after commit or rotate the search version across app instances after a bulk edit.
 - Do not cache segment availability in this phase. Invalidation would have to cover all overlapping segments and queue-driven changes from multiple write paths. Booking, passenger data, holds, expiry and promotion use PostgreSQL exclusively. Redis loss cannot block those transactions.
+- Rate limits use fixed windows beginning with the first request. Redis atomically increments the bucket and sets its expiry without extending the window. Login and registration also count locally, so an outage does not reset the local window. The local fallback caps active counters at 4,096 and rejects new identities when full until an entry expires. Search, availability and booking limits fail open during Redis errors.
+- Trust the socket peer for IP buckets and the verified JWT subject for booking creation. Behind a reverse proxy, callers share its socket IP until a reviewed trusted-proxy policy is added. Outage auth limits are per process, so they do not coordinate across replicas.
 
 ## Established
 

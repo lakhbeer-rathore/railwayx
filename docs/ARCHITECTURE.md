@@ -26,3 +26,11 @@ Seat availability and booking accept optional station codes from and to together
 Health, catalog, search, availability, registration and login are public. Every booking route and the user profile require an access token. The SQL predicates for ID, PNR and transition lookups include user_id. Both USER and ADMIN roles follow the same ownership policy. Core reservation routes share JSON error handling in src/http.js. An elapsed deadline blocks confirmation, and the seat remains occupied until the periodic worker or cancellation releases it.
 
 Future architecture retains a modular monolith. Authentication scopes reservation access. A reservation module manages segment inventory and booking transitions in PostgreSQL. Redis supports cache and rate limits. A tracking module publishes simulated positions by journey to Socket.IO rooms. Each phase verifies its interfaces before the next adds a dependency.
+
+## Redis boundary
+
+The public train-search service reads from Redis before querying PostgreSQL. Redis stores versioned results with a per-entry TTL, and the cache checks row shape and route/date before returning them. Seat availability, booking reads and writes, holds and promotions remain PostgreSQL-only.
+
+The rate-limit middleware atomically increments an expiring Redis counter by endpoint and identity. Registration, login, search and availability use the socket peer IP. Booking creation uses the verified JWT user ID. The auth endpoints also enforce a bounded local counter. Search, availability and booking creation proceed if a Redis counter is unavailable. Database constraints still decide what a booking request can allocate.
+
+Application shutdown stops and awaits the expiry worker, drains HTTP, closes the Redis connection or reconnect attempt, and ends the PostgreSQL pool.

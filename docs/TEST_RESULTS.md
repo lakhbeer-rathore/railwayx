@@ -1,5 +1,16 @@
 # Test results
 
+## Phase 5 final verification
+
+| Check | Result |
+| --- | --- |
+| `npm.cmd test` with TEST_REDIS_URL pointing to the dedicated port 16379 instance | 40 passed, zero failed or skipped. All 30 previous auth and reservation cases passed. |
+| Redis-enabled cases | Connectivity, normalized cache keys, cache hit/miss, TTL, explicit invalidation, malformed data, reconnect, bounded response waits and graceful shutdown during reconnect. |
+| Rate and reservation outage cases | HTTP 429 and Retry-After, fixed-window expiration, verified booking identity, forwarded-IP rejection, bounded auth fallback, and active PostgreSQL booking, expiry and promotions during a Redis outage. |
+| Development and test isolation | Portable Redis 8.12.2 test instance on port 16379 passed the suite. The separate port 6380 development process returned PONG. Tests used randomized namespaces and exact-key invalidation. |
+| `npm.cmd audit --fetch-retries=0` | Passed, zero known vulnerabilities. |
+| `npm.cmd ls redis` and `git check-ignore -- .env` | node-redis 5.12.5 installed. Local .env remains ignored. |
+
 ## Phase 5B–5D search and outage behavior
 
 - Full `npm.cmd test` with TEST_REDIS_URL pointing to the isolated instance passed 35 tests, zero failed or skipped. Tests observed a live PONG, cache hits/misses, normalized keys, distinct dates and station pairs, TTL, targeted invalidation, corrupt entries, forced disconnection and reconnection, and shutdown.
