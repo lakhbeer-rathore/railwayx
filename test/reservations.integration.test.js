@@ -4,14 +4,21 @@ const { once } = require("node:events");
 const { before, after, test } = require("node:test");
 const { isolatedConfig } = require("../db/setup");
 const { seed } = require("../db/seed");
+const express = require("express");
 
 const config = isolatedConfig("test");
 process.env.DB_NAME = config.database;
+process.env.JWT_SECRET = crypto.randomBytes(32).toString("hex");
+process.env.JWT_ACCESS_TTL_SECONDS = "900";
 const pool = require("../src/db/db");
 const app = require("../src/app");
+const { authenticate, requireRole } = require("../src/middleware/auth");
+const { handleError } = require("../src/http");
 
 let server;
 let fixture;
+let ownerToken;
+const fixturePassword = crypto.randomBytes(24).toString("hex");
 
 before(async () => {
   const client = await pool.connect();
@@ -19,15 +26,21 @@ before(async () => {
     const result = await client.query("SELECT current_database() AS name");
     assert.equal(result.rows[0].name, config.database);
     const applied = await client.query(
-      "SELECT 1 FROM public.railwayx_schema_migrations WHERE version = $1", ["001_baseline.sql"]
+      "SELECT 1 FROM public.railwayx_schema_migrations WHERE version = $1", ["002_authentication.sql"]
     );
     assert.equal(applied.rowCount, 1, "Run node db/setup.js test first");
-    fixture = await seed(client);
+    fixture = await seed(client, { password: fixturePassword });
   } finally {
     client.release();
   }
-  server = app.listen(0, "127.0.0.1");
+  const testApp = express();
+  testApp.get("/api/test-admin", authenticate, requireRole("ADMIN"), (req, res) => res.json({ success: true }));
+  testApp.use(app);
+  testApp.use(handleError);
+  server = testApp.listen(0, "127.0.0.1");
   await once(server, "listening");
+  const result = await request("/auth/login", 200, jsonRequest({ email: fixture.email, password: fixturePassword }));
+  ownerToken = result.data.accessToken;
 });
 
 after(async () => {
@@ -38,13 +51,18 @@ after(async () => {
   }
 });
 
-async function request(path, status, options) {
+async function request(path, status, options, token = path.startsWith("/bookings") ? ownerToken : null) {
   const response = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
     signal: AbortSignal.timeout(5000), ...options,
+    headers: { ...options?.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   });
   const body = await response.json();
   assert.equal(response.status, status, JSON.stringify(body));
   return body;
+}
+
+function jsonRequest(body) {
+  return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
 function search(date, from = fixture.from, to = fixture.to) {
@@ -60,10 +78,7 @@ function passenger(seatId, extra = {}) {
 }
 
 function bookingRequest(passengers, journeyId = fixture.journeys[0], extra = {}) {
-  return {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId: fixture.userId, journeyId, passengers, ...extra }),
-  };
+  return jsonRequest({ journeyId, passengers, ...extra });
 }
 
 async function book(seats, status = 201, journey) {
@@ -149,7 +164,6 @@ test("invalid passengers, IDs, request bodies and seat combinations return clien
   await request("/bookings", 400, bookingRequest([passenger(seat)], 0));
   await request("/bookings", 404, bookingRequest([passenger(seat)], fixture.journeys[2]));
   await request("/bookings", 404, bookingRequest([passenger(seat)], 2147483647));
-  await request("/bookings", 404, bookingRequest([passenger(seat)], undefined, { userId: 2147483647 }));
   await book([fixture.foreignSeat], 400);
   await book([2147483647], 400);
   await request("/bookings", 400, {
@@ -181,7 +195,9 @@ test("competing HTTP requests produce one committed assignment, while another da
   const seat = fixture.seats[4];
   const url = `http://127.0.0.1:${server.address().port}/api/bookings`;
   const responses = await Promise.all([1, 2].map(() => fetch(url, {
-    ...bookingRequest([passenger(seat)]), signal: AbortSignal.timeout(5000),
+    ...bookingRequest([passenger(seat)]),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${ownerToken}` },
+    signal: AbortSignal.timeout(5000),
   })));
   assert.deepEqual(responses.map(response => response.status).sort(), [201, 409]);
   const bodies = await Promise.all(responses.map(response => response.json()));
@@ -245,4 +261,9 @@ test("PNR collisions retry and stop after a bounded number of attempts", async t
   assert.equal(mock.mock.callCount(), 7);
   const result = await request(availability(), 200);
   assert.equal(result.data.find(row => row.seat_id === fixture.seats[9]).is_available, true);
+});
+
+require("./auth-cases")({
+  request, jsonRequest, pool, getFixture: () => fixture, getOwnerToken: () => ownerToken,
+  passenger, bookingRequest,
 });

@@ -1,17 +1,20 @@
 const { randomBytes, randomInt } = require("node:crypto");
+const { hashPassword } = require("../src/auth/passwords");
 
-async function seed(client) {
+async function seed(client, { password } = {}) {
   const suffix = randomBytes(4).toString("hex").toUpperCase();
   const from = `A${suffix}`;
   const via = `B${suffix}`;
   const to = `C${suffix}`;
   const dates = ["2030-03-01", "2030-03-02"];
+  const email = `rider-${suffix.toLowerCase()}@example.invalid`;
+  const passwordHash = password ? await hashPassword(password) : "disabled-fixture";
   const ids = async (sql, values) => (await client.query(sql, values)).rows.map(row => row.id);
 
   await client.query("BEGIN");
   try {
-    const [userId] = await ids(`INSERT INTO users (name, email, password_hash)
-      VALUES ('Synthetic Rider', $1, 'disabled-fixture') RETURNING id`, [`rider-${suffix}@example.invalid`]);
+    const [userId] = await ids(`INSERT INTO users (name, email, password_hash, login_enabled)
+      VALUES ('Synthetic Rider', $1, $2, $3) RETURNING id`, [email, passwordHash, Boolean(password)]);
     const [source, middle, destination] = await ids(`INSERT INTO stations (code, name, city, state)
       VALUES ($1, 'Synthetic Origin', 'Example City', 'Example State'),
              ($2, 'Synthetic Junction', 'Example City', 'Example State'),
@@ -38,7 +41,7 @@ async function seed(client) {
     [train, ...dates]);
 
     await client.query("COMMIT");
-    return { userId, from, via, to, dates, train, coach, secondCoach, foreignCoach, foreignSeat, seats, journeys };
+    return { userId, email, from, via, to, dates, train, coach, secondCoach, foreignCoach, foreignSeat, seats, journeys };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

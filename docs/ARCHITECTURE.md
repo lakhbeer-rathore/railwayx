@@ -11,13 +11,16 @@
 | GET /api/coaches/:trainId | Coach catalog with class |
 | GET /api/seats/train/:trainId/coach/:coachId | Physical seat catalog |
 | GET /api/journeys/:journeyId/seats?coachId= or ?coachClass= | Seat availability for one coach or across a class on a whole scheduled journey |
-| POST /api/bookings | Creates a pending booking from caller-supplied user, journey and passengers |
+| POST /api/auth/register and /api/auth/login | Public registration and credential exchange |
+| GET /api/auth/me | Bearer-token profile |
+| POST /api/bookings | Authenticated creation with user identity derived from the bearer token |
+| GET /api/bookings?limit=&beforeId= | Authenticated, owner-scoped booking summary history |
 | GET /api/bookings/:id and /api/bookings/pnr/:pnr | Fetches booking and passenger details |
 | PATCH /api/bookings/:id/confirm | Confirms pending booking with held seats |
 | PATCH /api/bookings/:id/cancel | Cancels pending or confirmed booking and releases seats |
 
 Creation locks the scheduled journey row, validates user and seat membership, generates a 20-character hexadecimal PNR and inserts all passengers in one transaction. Each passenger requires a seat and receives HELD with a common ten-minute deadline. Pricing is a flat 500 per passenger. Confirm and cancel lock the booking row. Confirmation also locks all passenger rows and rolls back if any assignment is invalid or expired. See [schema](DATABASE_SCHEMA.md) for the database guardrails.
 
-Booking endpoints currently accept unauthenticated requests and return passenger information. Keep the service local while ownership is missing. Core reservation routes share JSON error handling in src/http.js. Availability aligns with assignment status in the unique index. An elapsed deadline blocks confirmation, and the seat remains occupied until an explicit release.
+Health, catalog, search, availability, registration and login are public. Every booking route and the user profile require an access token. The SQL predicates for ID, PNR and transition lookups include user_id. Both USER and ADMIN roles follow the same ownership policy. Core reservation routes share JSON error handling in src/http.js. An elapsed deadline blocks confirmation, and the seat remains occupied until an explicit release.
 
 Future architecture retains a modular monolith. Authentication scopes reservation access. A reservation module manages segment inventory and booking transitions in PostgreSQL. Redis supports cache and rate limits. A tracking module publishes simulated positions by journey to Socket.IO rooms. Each phase verifies its interfaces before the next adds a dependency.

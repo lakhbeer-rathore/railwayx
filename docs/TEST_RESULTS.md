@@ -1,5 +1,16 @@
 # Test results
 
+## Phase 3 authentication and ownership
+
+| Check | Observed result |
+| --- | --- |
+| `node db/setup.js test` on railwayx_test and a fresh railwayx_phase3_test | Both passed. Migration 002 applied to the existing database. The fresh database applied 001 and 002, and a repeated setup was a no-op. |
+| `npm.cmd test` | 19 passed, 0 failed, 0 skipped. All ten Phase 2 reservation cases still pass using authenticated bookings. The full suite passed on both isolated databases, including a final rerun on railwayx_phase3_test. |
+| Credential and token checks | Successful registration/login/profile, no password hashes in HTTP responses, duplicate and simultaneous registrations, bad inputs, disabled legacy users, wrong credentials, missing and invalid tokens, expiration, issuer/audience/algorithm checks, and privilege escalation. |
+| Authorization checks | Scoped history and cursor, identity from JWT, denial of other users' ID and PNR reads and transitions, role checks with promotion and demotion, disabled account access rejection and administrator ownership enforcement. |
+| `npm.cmd audit --omit=dev --fetch-retries=0` | Passed with zero known vulnerabilities. jsonwebtoken 9.0.3 is the only new direct dependency. |
+| Original database read-only verification | Three users, two bookings and no login_enabled column. All migration and test writes used isolated databases. |
+
 ## Phase 3 migration
 
 - Read-only review found three original users and zero normalized email collisions. No hashes or personal fields were printed.

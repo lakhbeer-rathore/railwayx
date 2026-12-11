@@ -2,6 +2,8 @@
 
 Phase 3 migration 002 adds users.role (USER or ADMIN), users.login_enabled (defaults to false), a format check for enabled credentials, unique lower(trim(email)) and an index on bookings(user_id, id DESC). Existing user rows and credential values are preserved. Existing accounts begin as disabled USER accounts.
 
+If legacy emails collide under normalization, migration 002 aborts as one transaction. Resolve identity conflicts through an explicitly reviewed account-recovery process. Disabled accounts still reserve their email, and no shared default passwords are created.
+
 Phase 2 captured these definitions in db/migrations/001_baseline.sql. The local setup runner adds public.railwayx_schema_migrations with version, checksum and applied_at. No application table definitions changed from the captured baseline.
 
 Read-only catalog queries against PostgreSQL 18.6, schema public, verified these tables and constraints. This is a reference for the Phase 2 migration baseline.

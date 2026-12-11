@@ -6,11 +6,13 @@ const coachesRoutes = require("./routes/coaches.routes");
 const seatsRoutes = require("./routes/seats.routes");
 const journeysRoutes = require("./routes/journeys.routes");
 const bookingsRoutes = require("./routes/bookings.routes");
+const authRoutes = require("./routes/auth.routes");
 const { handleError } = require("./http");
 
 const app = express();
 
 app.use(express.json());
+app.use("/api/auth", authRoutes);
 app.use("/api/bookings", bookingsRoutes);
 app.use("/api/trains/search",trainSearchRoutes);
 app.use("/api/trains",trainsRoutes);

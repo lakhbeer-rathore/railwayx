@@ -80,7 +80,7 @@ async function createBooking({ userId, journeyId, passengers }) {
   }
 }
 
-async function findBooking(column, value) {
+async function findBooking(column, value, userId) {
   // The column is selected by the service wrappers, while values are parameterized.
   const result = await pool.query(`
     SELECT b.id, b.user_id, b.journey_id, b.pnr, b.booking_status, b.total_amount, b.booked_at,
@@ -92,23 +92,32 @@ async function findBooking(column, value) {
            ) ORDER BY bp.id) FILTER (WHERE bp.id IS NOT NULL), '[]'::json) AS passengers
     FROM bookings b
     LEFT JOIN booking_passengers bp ON bp.booking_id = b.id
-    WHERE b.${column} = $1
+    WHERE b.${column} = $1 AND b.user_id = $2
     GROUP BY b.id
-  `, [value]);
+  `, [value, userId]);
   return result.rows[0] || null;
 }
 
-function getBookingById(id) {
-  return findBooking("id", id);
+function getBookingById(id, userId) {
+  return findBooking("id", id, userId);
 }
 
-function getBookingByPNR(pnr) {
-  return findBooking("pnr", pnr);
+function getBookingByPNR(pnr, userId) {
+  return findBooking("pnr", pnr, userId);
 }
 
-async function lockBooking(client, bookingId) {
+async function listBookings(userId, beforeId, limit) {
+  const result = await pool.query(`
+    SELECT ${bookingFields}
+    FROM bookings WHERE user_id = $1 AND ($2::integer IS NULL OR id < $2)
+    ORDER BY id DESC LIMIT $3
+  `, [userId, beforeId, limit]);
+  return result.rows;
+}
+
+async function lockBooking(client, bookingId, userId) {
   const result = await client.query(
-    "SELECT booking_status FROM bookings WHERE id = $1 FOR UPDATE", [bookingId]
+    "SELECT booking_status FROM bookings WHERE id = $1 AND user_id = $2 FOR UPDATE", [bookingId, userId]
   );
   if (!result.rowCount) throw new HttpError(404, "Booking not found");
   return result.rows[0].booking_status;
@@ -121,9 +130,9 @@ async function setBookingStatus(client, bookingId, status) {
   return result.rows[0];
 }
 
-async function cancelBooking(bookingId) {
+async function cancelBooking(bookingId, userId) {
   return inTransaction(async client => {
-    const status = await lockBooking(client, bookingId);
+    const status = await lockBooking(client, bookingId, userId);
     if (status !== "PENDING" && status !== "CONFIRMED") {
       throw new HttpError(409, "Booking cannot be cancelled");
     }
@@ -137,9 +146,9 @@ async function cancelBooking(bookingId) {
   });
 }
 
-async function confirmBooking(bookingId) {
+async function confirmBooking(bookingId, userId) {
   return inTransaction(async client => {
-    if (await lockBooking(client, bookingId) !== "PENDING") {
+    if (await lockBooking(client, bookingId, userId) !== "PENDING") {
       throw new HttpError(409, "Only pending bookings can be confirmed");
     }
 
@@ -162,4 +171,4 @@ async function confirmBooking(bookingId) {
   });
 }
 
-module.exports = { createBooking, getBookingById, getBookingByPNR, cancelBooking, confirmBooking };
+module.exports = { createBooking, getBookingById, getBookingByPNR, cancelBooking, confirmBooking, listBookings };
