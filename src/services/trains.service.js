@@ -1,10 +1,11 @@
 const pool = require("../db/db");
 
-async function getAllTrains() {
+async function getAllTrains(limit, offset) {
   const result = await pool.query(
     `SELECT id, train_number, name, type, speed, running_days
      FROM trains
-     ORDER BY train_number`
+     ORDER BY train_number LIMIT $1 OFFSET $2`,
+    [limit, offset]
   );
 
   return result.rows;

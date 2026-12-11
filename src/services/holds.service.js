@@ -2,6 +2,7 @@ const { inTransaction } = require("../db/transaction");
 const { promoteReservations } = require("./reservationQueue.service");
 const { logger, safeErrorCode } = require("../observability/logger");
 const { integer } = require("../config/env");
+const metrics = require("../observability/metrics");
 
 const holdSeconds = integer("SEAT_HOLD_SECONDS", 600, 1, 86400);
 const sweepMilliseconds = integer("SEAT_EXPIRY_SWEEP_MS", 5000, 1, 300000);
@@ -50,6 +51,7 @@ async function expireHolds() {
     const count = await expireNextJourney();
     if (count === null) break;
     expired += count;
+    metrics.expiredHolds += count;
   }
   return expired;
 }
@@ -66,6 +68,7 @@ function startExpiryWorker(intervalMs = sweepMilliseconds) {
       const expired = await expireHolds();
       if (expired) logger.info({ event: "holds.expired", expired }, "Expired booking holds released");
     } catch (error) {
+      metrics.expiryFailures++;
       logger.error({ event: "holds.failed", causeCode: safeErrorCode(error) }, "Seat expiry sweep failed");
     } finally {
       if (!stopped) schedule();

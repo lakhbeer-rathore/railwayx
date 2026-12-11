@@ -1,5 +1,28 @@
 # Test results
 
+## Phase 7 final verification
+
+| Check | Observed result |
+| --- | --- |
+| `npm.cmd test` with isolated TEST_REDIS_URL on port 16379 | 63 passed, zero failures or skips, including all 52 previous tests. Redis outage readiness remained HTTP 200 with degraded status. |
+| Hardening cases | Verified request IDs, template-only telemetry, redaction, safe correlated errors, malformed and oversized JSON, CORS, Helmet, PostgreSQL downtime and stalls, deterministic pages, metrics credentials, invalid configuration and forced shutdown. |
+| `node --test --test-name-pattern=shutdown test/hardening.integration.test.js` | One focused case passed after extending it to hold both an incomplete HTTP body and a stalled PostgreSQL query. Both connections closed at the configured deadline. |
+| Tracking demo | HTTP delivery verified for the HTML and local Socket.IO asset under the same-origin CSP. Live tracking tests passed. Computer-use inventory reported both browser host and native bridge unavailable, so visual verification remains open. |
+| `npm.cmd audit --fetch-retries=0` | Zero known vulnerabilities. Installed Pino 10.4.0, Helmet 9.0.0 and cors 2.8.6. |
+| `git diff --check`, `git check-ignore -- .env` and `node --check public/tracking/demo.js` | Passed. The original database was untouched. |
+
+### Read-only query-plan observations
+
+Ran EXPLAIN (ANALYZE, BUFFERS) under BEGIN READ ONLY against the isolated database with 398 bookings, 469 passengers and 411 journeys. These are single local observations.
+
+| Query | Execution time | Observed plan |
+| --- | ---: | --- |
+| Scheduled train search | 1.029 ms | Used station code, route sequence and train/date indexes, plus a sequential scan on one small route relation. |
+| Coach/segment availability | 1.702 ms | Used journey and coach primary keys and a seat index bitmap, with a sequential scan for the active-assignment subplan. |
+| Owner-scoped booking history | 0.404 ms | Used idx_bookings_user_id_id via a bitmap scan and sorted two result rows before limiting. |
+
+Search and availability do not issue a query per seat, and booking history is one indexed query. Creation still performs bounded per-passenger writes for groups of up to 20, and promotion loops over actual placements inside one transaction. The observations do not justify a new index on this fixture scale.
+
 ## Phase 7A–7D tracing, readiness and security
 
 - `node --test test/hardening.integration.test.js` passed all seven focused cases, including true TCP proxy disconnect/stall, recovery, safe logs, browser security headers, CORS and generic correlated errors.

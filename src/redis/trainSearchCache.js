@@ -1,5 +1,6 @@
 const config = require("../config/redis");
 const { redisCommand } = require("./client");
+const metrics = require("../observability/metrics");
 
 const maxBytes = 512 * 1024;
 const integerFields = ["id", "train_number", "from_sequence", "to_sequence", "journey_id"];
@@ -24,12 +25,17 @@ async function cachedTrainSearch(from, to, date, queryPostgres) {
   if (typeof cached === "string" && Buffer.byteLength(cached) <= maxBytes) {
     try {
       const rows = JSON.parse(cached);
-      if (Array.isArray(rows) && rows.every(row => validRow(row, from, to, date))) return rows;
+      if (Array.isArray(rows) && rows.every(row => validRow(row, from, to, date))) {
+        metrics.searchCacheHits++;
+        return rows;
+      }
     } catch {
       // A PostgreSQL result replaces malformed or incompatible cache entries.
     }
   }
 
+  if (cached === undefined) metrics.searchCacheBypasses++;
+  else metrics.searchCacheMisses++;
   const rows = await queryPostgres();
   if (config.url) {
     const payload = JSON.stringify(rows);

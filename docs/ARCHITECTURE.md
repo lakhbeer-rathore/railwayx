@@ -38,3 +38,11 @@ Application shutdown stops and awaits the expiry worker, drains HTTP, closes the
 ## Simulated tracking
 
 Socket.IO shares the HTTP server. Public snapshot, progress and ETA views live under /api/tracking, and the demo is served under /tracking/. Subscriptions isolate broadcasts in journey rooms. A single bounded scheduler walks active subscribed journeys, batches PostgreSQL status reads and stops tracking cancelled or completed journeys. Shutdown closes Socket.IO, HTTP, the scheduler and expiry worker before releasing Redis and PostgreSQL. [Tracking contract and demo](TRACKING.md)
+
+## Operational boundaries
+
+- HTTP responses receive a server-generated X-Request-Id. Ordinary app errors use `{ success: false, message, code, requestId }`. Established codes such as SEAT_CONFLICT are preserved. Logs contain the template and response metadata without raw paths or request bodies.
+- GET /api/health checks process liveness and uptime. GET /api/ready returns 503 when PostgreSQL is unavailable and 200 with degraded status when only configured Redis is unavailable.
+- Station and train catalogs use page/limit with deterministic sorting. Booking history keeps its descending ID cursor and its 50-row maximum.
+- GET /api/metrics is registered only when METRICS_TOKEN is configured. It exposes fixed numeric aggregates for HTTP, search cache, sockets and hold expiry. Counters are per process and reset at restart.
+- Shutdown drains HTTP and Socket.IO, stops both workers and closes the stores. The configured deadline closes outstanding HTTP and PostgreSQL connections and stops Redis.

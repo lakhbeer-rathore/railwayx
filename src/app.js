@@ -14,6 +14,7 @@ const { requestTracing } = require("./middleware/requestTracing");
 const { liveness, readiness } = require("./observability/health");
 const config = require("./config/runtime");
 const { headers, httpCors } = require("./middleware/security");
+const { metricsView, metricsEnabled } = require("./observability/metricsRoute");
 
 const app = express();
 app.disable("x-powered-by");
@@ -45,6 +46,7 @@ if (config.trackingDemoEnabled) {
 
 app.get("/api/health", liveness);
 app.get("/api/ready", readiness);
+if (metricsEnabled) app.get("/api/metrics", metricsView);
 
 app.use(notFound, handleError);
 

@@ -1,10 +1,12 @@
 const assert = require("node:assert/strict");
 const { randomBytes } = require("node:crypto");
+const { spawnSync } = require("node:child_process");
 const { once } = require("node:events");
 const net = require("node:net");
 const { setTimeout: delay } = require("node:timers/promises");
 const { after, before, test } = require("node:test");
 const { Client } = require("pg");
+const { io } = require("socket.io-client");
 const { isolatedConfig } = require("../db/setup");
 const { seed } = require("../db/seed");
 
@@ -21,6 +23,8 @@ process.env.HTTP_JSON_LIMIT_BYTES = "2048";
 process.env.HTTP_ALLOWED_ORIGINS = "https://console.example";
 process.env.TRUSTED_PROXY_CIDRS = "";
 process.env.TRACKING_DEMO_ENABLED = "true";
+process.env.SHUTDOWN_TIMEOUT_MS = "1000";
+process.env.METRICS_TOKEN = randomBytes(32).toString("hex");
 
 let mode = "online";
 const sockets = new Map();
@@ -51,6 +55,7 @@ let fixture;
 let base;
 let logging;
 let pool;
+let expectedForcedShutdown = false;
 before(async () => {
   const db = new Client(target);
   await db.connect();
@@ -58,6 +63,8 @@ before(async () => {
     const identity = await db.query("SELECT current_database() AS name");
     assert.equal(identity.rows[0].name, target.database);
     fixture = await seed(db, { password: randomBytes(24).toString("hex") });
+    await seed(db);
+    await seed(db);
   } finally {
     await db.end();
   }
@@ -79,7 +86,10 @@ before(async () => {
 after(async () => {
   try {
     setMode("online");
-    if (running) await running.shutdown();
+    if (running) {
+      if (expectedForcedShutdown) await assert.rejects(running.shutdown(), { code: "SHUTDOWN_TIMEOUT" });
+      else await running.shutdown();
+    }
     else if (pool) await pool.end();
   } finally {
     setMode("offline");
@@ -213,6 +223,10 @@ test("Helmet keeps demo assets same-origin and HTTP CORS allows only configured 
   assert.match(policy, /connect-src 'self'/);
   assert.doesNotMatch(policy, /upgrade-insecure-requests|unsafe-inline/);
   assert.match(await response.text(), /\/socket.io\/socket.io.js/);
+  const clientAsset = await fetch(base + "/socket.io/socket.io.js");
+  assert.equal(clientAsset.status, 200);
+  assert.match(clientAsset.headers.get("x-request-id"), /^[a-f0-9-]{36}$/);
+  await clientAsset.text();
 
   const preflight = await fetch(base + "/api/bookings", {
     method: "OPTIONS", headers: {
@@ -227,4 +241,92 @@ test("Helmet keeps demo assets same-origin and HTTP CORS allows only configured 
   assert.equal(denied.headers.get("access-control-allow-origin"), null);
   const same = await request("/api/health", 200, { headers: { Origin: base } });
   assert.equal(same.headers.get("access-control-allow-origin"), base);
+});
+
+test("catalog pagination is bounded and stable, including duplicate station names", async () => {
+  const collection = await request("/api/stations?limit=4", 200);
+  assert.ok(collection.body.count <= 4);
+  assert.equal(collection.body.page, 1);
+  assert.equal(collection.body.limit, 4);
+  assert.equal(collection.body.nextPage, 2);
+  const next = (await request("/api/stations?page=2&limit=4", 200)).body;
+  const values = [...collection.body.data, ...next.data];
+  assert.equal(new Set(values.map(row => row.id)).size, 8);
+  const expected = await pool.query("SELECT id FROM stations ORDER BY name, id LIMIT 8");
+  assert.deepEqual(values.map(row => row.id), expected.rows.map(row => row.id));
+
+  const trains = (await request("/api/trains?limit=3", 200)).body;
+  assert.ok(trains.data.every((row, index, rows) => !index || row.train_number > rows[index - 1].train_number));
+  const empty = (await request("/api/trains?page=1000&limit=100", 200)).body;
+  assert.equal(empty.nextPage, null);
+  for (const query of ["page=0", "page=1001", "limit=101", "limit=1&limit=2"]) {
+    await request(`/api/trains?${query}`, 400);
+  }
+});
+
+test("metrics require a dedicated token and report only aggregate observations", async () => {
+  const { issueAccessToken } = require("../src/auth/tokens");
+  const token = issueAccessToken(fixture.userId);
+  await request("/api/metrics", 401);
+  await request("/api/metrics", 401, { headers: { Authorization: `Bearer ${token}` } });
+  const headers = { Authorization: `Bearer ${process.env.METRICS_TOKEN}` };
+  const snapshot = () => request("/api/metrics", 200, { headers });
+  const first = await snapshot();
+  assert.equal(first.headers.get("cache-control"), "no-store");
+
+  const search = new URLSearchParams({ from: fixture.from, to: fixture.to, date: fixture.dates[0] });
+  await request(`/api/trains/search?${search}`, 200);
+  const socket = io(base, { transports: ["websocket"], reconnection: false, timeout: 3000 });
+  try {
+    await once(socket, "connect", { signal: AbortSignal.timeout(4000) });
+    const latest = (await snapshot()).body;
+    assert.ok(latest.requests > first.body.requests);
+    assert.ok(latest.requestDurationMsTotal >= first.body.requestDurationMsTotal);
+    assert.equal(latest.searchCacheBypasses, first.body.searchCacheBypasses + 1);
+    assert.equal(latest.activeSockets, 1);
+    for (const value of Object.values(latest)) assert.equal(typeof value, "number");
+  } finally {
+    socket.disconnect();
+  }
+});
+
+test("startup rejects invalid required settings without echoing configured secrets", () => {
+  const cases = [
+    ["PORT", "65536"], ["DB_HOST", ""], ["DB_POOL_MAX", "0"], ["JWT_SECRET", "private-invalid-fixture"],
+    ["JWT_ACCESS_TTL_SECONDS", "59"], ["HTTP_JSON_LIMIT_BYTES", "0"], ["SHUTDOWN_TIMEOUT_MS", "nope"],
+    ["TRUSTED_PROXY_CIDRS", "0.0.0.0/0"], ["HTTP_ALLOWED_ORIGINS", "*"], ["METRICS_TOKEN", "private-invalid-fixture"],
+  ];
+  for (const [name, value] of cases) {
+    const result = spawnSync(process.execPath, ["-e", "require('./server')"], {
+      env: { ...process.env, [name]: value }, encoding: "utf8", timeout: 6000,
+    });
+    assert.equal(result.status, 1, name);
+    assert.match(result.stderr, new RegExp(name));
+    assert.doesNotMatch(result.stderr, /private-invalid-fixture/);
+  }
+});
+
+test("shutdown is idempotent and closes unfinished HTTP and PostgreSQL work by its deadline", async () => {
+  const http = running.server;
+  const socket = net.createConnection({ host: "127.0.0.1", port: http.address().port });
+  socket.on("error", () => {});
+  const closed = new Promise(resolve => socket.once("close", resolve));
+  await once(socket, "connect");
+  const accepted = once(http, "request", { signal: AbortSignal.timeout(4000) });
+  socket.write("POST /api/auth/login HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 20\r\n\r\n{");
+  await accepted;
+  const client = await pool.connect();
+  client.on("error", () => {});
+  setMode("stall");
+  const query = client.query("SELECT 1").finally(() => client.release(true));
+  const interrupted = assert.rejects(query);
+  expectedForcedShutdown = true;
+  const initiated = performance.now();
+  const pending = running.shutdown();
+  assert.equal(running.shutdown(), pending);
+  await assert.rejects(pending, { code: "SHUTDOWN_TIMEOUT" });
+  await interrupted;
+  await closed;
+  assert.ok(performance.now() - initiated < 4000);
+  assert.equal(http.listening, false);
 });

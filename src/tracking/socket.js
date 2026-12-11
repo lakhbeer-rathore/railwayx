@@ -3,6 +3,7 @@ const config = require("./config");
 const { createTracker } = require("./tracker");
 const { terminal } = require("./model");
 const { HttpError, parseId } = require("../http");
+const metrics = require("../observability/metrics");
 
 const room = id => `journey:${id}`;
 const subscribe = "journey:subscribe";
@@ -34,6 +35,7 @@ function attachTracking(server, options) {
   });
 
   io.on("connection", socket => {
+    metrics.activeSockets++;
     const pending = new Map();
     let windowStart = Date.now();
     let eventCount = 0;
@@ -102,6 +104,7 @@ function attachTracking(server, options) {
     });
 
     socket.on("disconnect", () => {
+      metrics.activeSockets--;
       pending.clear();
       tracker.prune();
     });

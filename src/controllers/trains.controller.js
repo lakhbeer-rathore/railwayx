@@ -1,9 +1,11 @@
 const trainsService = require("../services/trains.service");
 const { HttpError, parseId } = require("../http");
+const { catalogPage, pageResult } = require("../catalogPage");
 
 async function getAllTrains(req, res) {
-  const data = await trainsService.getAllTrains();
-  return res.json({ success: true, count: data.length, data });
+  const page = catalogPage(req.query);
+  const rows = await trainsService.getAllTrains(page.limit + 1, page.offset);
+  return res.json(pageResult(rows, page));
 }
 
 async function getTrainById(req, res) {

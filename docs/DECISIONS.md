@@ -5,6 +5,8 @@
 - Generate a server UUID for every Express request. Log only method, route template, status, duration and correlation ID, plus sanitized event metadata. Pino removes known sensitive fields as a second layer.
 - Liveness has no dependency check. Readiness requires PostgreSQL and reports optional Redis failure as degraded HTTP 200. Bounded shared probes avoid unbounded queueing and discard stalled PostgreSQL connections.
 - HTTP and Socket.IO browser origins use exact allowlists plus same-origin. HTTP trusts no proxy by default. Explicit proxy addresses/CIDRs can supply client IP only when the configured proxy overwrites the forwarding headers. Public sockets are still read-only.
+- Metrics have fixed process-level counters and a separately configured bearer secret. Ordinary user JWTs have no metrics privileges. Health remains public and deliberately shallow.
+- Pages are bounded on large public catalogs. Booking history keeps keyset pagination. Existing indexes were appropriate for the isolated plans inspected, so this phase makes no database schema changes.
 
 ## Phase 6 tracking architecture
 

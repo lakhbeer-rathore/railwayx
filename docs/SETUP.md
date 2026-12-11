@@ -38,3 +38,13 @@ For a segment, include both from and to station codes on booking and availabilit
 SEAT_HOLD_SECONDS defaults to 600. SEAT_EXPIRY_SWEEP_MS defaults to 5000. The worker starts with `node server.js`. For synthetic journeys, set rac_capacity on the journey in PostgreSQL as a trusted operator before accepting bookings. It defaults to 2, with 0 disabling RAC. Reductions that would discard occupied slots are rejected. Increasing capacity takes effect on the next queue pass.
 
 The browser tracking demo is available under /tracking/ with synthetic journeys. See [tracking setup and event reference](TRACKING.md).
+
+## Hardening settings and verification
+
+- PORT, DB_HOST, DB_NAME, DB_USER and JWT_SECRET are checked at startup. Use DB_SSL=true with a trusted server certificate when using TLS for PostgreSQL. DB_POOL_MAX defaults to 10.
+- LOG_LEVEL defaults to info. Prefer structured application stdout logs. Set METRICS_TOKEN only for an operator endpoint, using a separate random 64-character hex value, and send it in the Authorization bearer header over a protected connection.
+- HTTP_ALLOWED_ORIGINS and TRACKING_ALLOWED_ORIGINS accept comma-separated exact origins. TRUSTED_PROXY_CIDRS is blank by default. Only list proxies that you control and that replace incoming forwarding headers. For a TLS-terminating proxy, configure the public Socket.IO origin explicitly.
+- HTTP_JSON_LIMIT_BYTES defaults to 65536. Request reception defaults to 30 seconds and the shutdown deadline to 10 seconds. NODE_ENV=production enables HSTS and disables the tracking demo assets by default.
+- To read the catalogs, request /api/stations or /api/trains with page and limit. Defaults are page 1 and 50 rows, with a maximum limit of 100. Follow nextPage until null. Booking history still uses beforeId.
+
+For visual tracking verification, seed the isolated development database, set TRACKING_DEMO_ENABLED=true, TRACKING_MODE=demo and TRACKING_TIME_SCALE=60, then start `node server.js`. Open /tracking/?journey=<seed-id> on the same HTTP origin. Confirm the browser shows Connected. Click Subscribe and confirm speed, coordinates and progress change. Click Unsubscribe and confirm the display stops receiving updates. Check the browser console for CSP or connection errors. The automated suite covers the HTTP assets, headers and Socket.IO stream.
