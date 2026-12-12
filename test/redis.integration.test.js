@@ -67,6 +67,7 @@ function redisCases(targetUrl) {
   let secondUser;
   let secondToken;
   let expireHolds;
+  let startup;
 
   function setOffline(value) {
     offline = value;
@@ -107,8 +108,14 @@ function redisCases(targetUrl) {
     } finally {
       db.release();
     }
+    setOffline(true);
     running = startServer({ port: 0, host: "127.0.0.1" });
     await once(running.server, "listening");
+    try {
+      startup = { readiness: (await request("/ready")).body, search: (await request(search())).body };
+    } finally {
+      setOffline(false);
+    }
     await until(async () => await command(redis => redis.ping()) === "PONG");
   });
 
@@ -185,6 +192,13 @@ function redisCases(targetUrl) {
     const overnight = (await request(search(undefined, fixture.via))).body;
     assert.equal(overnight.data[0].departure_day, 1);
     assert.ok(await inspector.get(key(undefined, fixture.via)));
+  });
+
+  test("startup with configured Redis unreachable serves PostgreSQL and reconnects", async () => {
+    assert.deepEqual(startup.readiness.dependencies, { postgres: "up", redis: "down" });
+    assert.equal(startup.readiness.status, "degraded");
+    assert.equal(startup.search.data[0].journey_id, fixture.journeys[0]);
+    assert.equal(await command(redis => redis.ping()), "PONG");
   });
 
   test("cache TTL and targeted invalidation expose schedule edits", async () => {

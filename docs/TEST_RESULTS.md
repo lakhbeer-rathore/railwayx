@@ -5,6 +5,28 @@
 - `TEST_DB_NAME=railwayx_phase8_test` with `node db/setup.js test` created an isolated database and applied migrations 001–005. Running setup again passed without changing recorded migrations.
 - Test Redis on port 16379 answered PONG. `npm.cmd test` with that endpoint and the fresh PostgreSQL database ran all 63 cases with zero failures or skips.
 
+## Phase 8 expanded suite
+
+- Added eight cases: four PostgreSQL lock-gated races, literal SQL punctuation handling, PostgreSQL and Redis startup failure/recovery, and rejection of unsafe test targets. Existing cases retain JWT, ownership, escalation, input, CORS, logging, metrics, runtime outages, cache/limits, tracking and shutdown coverage.
+- Initial coverage attempt: 69 passed, 1 failed, 0 skipped. The role test received a 500 after roughly the 3-second database connection budget. The test harness now keeps idle connections longer and uses a larger connection and HTTP budget. Production timeouts are unchanged.
+- `npm.cmd run test:coverage` rerun: 71 passed, 0 failed, 0 skipped. Native Node coverage of loaded server and src files measured **95.91% lines, 90.30% branches and 94.55% functions**. This excludes browser execution, migration SQL and test code.
+- Lock gates observed blocked PostgreSQL backends before releasing them. Verified one committed assignment for six claims, two valid adjacent ranges, FIFO RAC/waiting-list promotions, no partial competing group, and confirmation losing to an expiry worker while a second worker skipped the lock.
+- Checked 68 JavaScript files for syntax. `git diff --check` passed, and .env remains ignored with only .env.example tracked. npm audit reported zero known vulnerabilities. Browser visual verification was unexecuted because the browser host and native bridge were unavailable. Instructions remain in SETUP.md.
+
+## Phase 8 local benchmark
+
+`npm.cmd run benchmark` completed against railwayx_phase8bench_test with loopback PostgreSQL 18.6 and portable Redis 8.12.2. The host reported Windows x64 build 26300, Node 24.14.0, Ryzen 3 3250U, four logical CPUs and 5.9 GiB RAM. The application and load generator shared the laptop. Each operation used four concurrent clients. This was a single small loopback workload on synthetic data.
+
+| Operation | Requests | Successful | Conflicts | Unexpected failures | Median ms | p95 ms | Requests/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cold search | 24 | 24 | 0 | 0 | 17.76 | 297.75 | 76.67 |
+| Warm search | 24 | 24 | 0 | 0 | 13.25 | 18.17 | 281.40 |
+| Seat availability | 24 | 24 | 0 | 0 | 27.21 | 45.94 | 136.34 |
+| Authenticated booking lookup | 24 | 24 | 0 | 0 | 35.42 | 68.24 | 92.34 |
+| Contended reservations | 12 | 3 | 9 | 0 | 38.18 | 114.56 | 73.45 |
+
+The script confirmed 24 cache misses and 24 hits. In each of three contention journeys, PostgreSQL retained exactly one booking and one held passenger assignment. No optimization or schema change followed these observations.
+
 ## Phase 7 final verification
 
 | Check | Observed result |

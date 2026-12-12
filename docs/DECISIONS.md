@@ -1,5 +1,11 @@
 # Decisions
 
+## Phase 8 QA decisions
+
+- Run integration files sequentially against the same dedicated database. Each file creates synthetic fixtures, and the expiry worker can sweep other journeys in that database. Reservation cases still issue concurrent requests within their file.
+- Observe PostgreSQL blocking before releasing the test row lock. Verify committed booking IDs, passenger assignments, segment ranges and queue states after the requests finish.
+- Keep the native Node test runner and use its coverage report for loaded server and src JavaScript. The local benchmark uses a separate database and Redis namespace, and records expected seat conflicts separately from unexpected errors.
+
 ## Phase 7 security and tracing
 
 - Generate a server UUID for every Express request. Log only method, route template, status, duration and correlation ID, plus sanitized event metadata. Pino removes known sensitive fields as a second layer.

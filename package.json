@@ -4,7 +4,9 @@
   "description": "",
   "main": "test.js",
   "scripts": {
-    "test": "node --test test/reservations.integration.test.js test/redis.integration.test.js test/tracking.integration.test.js test/hardening.integration.test.js"
+    "test": "node --test --test-concurrency=1 \"test/*.integration.test.js\"",
+    "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=\"src/**/*.js\" --test-coverage-include=server.js \"test/*.integration.test.js\"",
+    "benchmark": "node test/benchmark.js"
   },
   "keywords": [],
   "author": "",

@@ -3,13 +3,15 @@ const crypto = require("node:crypto");
 const { once } = require("node:events");
 const { before, after, test } = require("node:test");
 const { isolatedConfig } = require("../db/setup");
-const { seed } = require("../db/seed");
 const express = require("express");
 
 const config = isolatedConfig("test");
 process.env.DB_NAME = config.database;
 process.env.NODE_ENV = "test";
 process.env.LOG_LEVEL = "warn";
+process.env.DB_CONNECT_TIMEOUT_MS = "8000";
+process.env.DB_IDLE_TIMEOUT_MS = "60000";
+process.env.DB_POOL_MAX = "10";
 process.env.JWT_SECRET = crypto.randomBytes(32).toString("hex");
 process.env.JWT_ACCESS_TTL_SECONDS = "900";
 process.env.SEAT_HOLD_SECONDS = "120";
@@ -17,6 +19,7 @@ process.env.REDIS_URL = "";
 process.env.RATE_LIMIT_WINDOW_SECONDS = "60";
 process.env.RATE_LIMIT_REGISTER = "30";
 process.env.RATE_LIMIT_LOGIN = "30";
+const { seed } = require("../db/seed");
 const pool = require("../src/db/db");
 const app = require("../src/app");
 const { authenticate, requireRole } = require("../src/middleware/auth");
@@ -60,7 +63,7 @@ after(async () => {
 
 async function request(path, status, options, token = path.startsWith("/bookings") ? ownerToken : null) {
   const response = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
-    signal: AbortSignal.timeout(5000), ...options,
+    signal: AbortSignal.timeout(10000), ...options,
     headers: { ...options?.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   });
   const body = await response.json();
@@ -275,4 +278,5 @@ require("./auth-cases")({
   passenger, bookingRequest,
 });
 require("./advanced-cases")({ request, jsonRequest, pool, passenger });
+require("./concurrency-cases")({ request, jsonRequest, pool, passenger });
 require("./migration-cases")(pool);

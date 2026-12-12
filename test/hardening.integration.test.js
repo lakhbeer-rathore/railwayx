@@ -56,6 +56,7 @@ let base;
 let logging;
 let pool;
 let expectedForcedShutdown = false;
+let startup;
 before(async () => {
   const db = new Client(target);
   await db.connect();
@@ -76,10 +77,16 @@ before(async () => {
   pool = require("../src/db/db");
   assert.equal(pool.options.port, proxy.address().port);
   assert.equal(pool.options.host, "127.0.0.1");
-  await pool.query("SELECT 1");
+  setMode("offline");
   running = require("../server").startServer({ port: 0, host: "127.0.0.1" });
   await once(running.server, "listening");
   base = `http://127.0.0.1:${running.server.address().port}`;
+  try {
+    startup = { ready: await request("/api/ready", 503), live: await request("/api/health", 200) };
+  } finally {
+    setMode("online");
+  }
+  await pool.query("SELECT 1");
   await waitForReady();
 });
 
@@ -165,6 +172,12 @@ test("liveness survives PostgreSQL outages and readiness distinguishes disabled 
   }
   await pool.query("SELECT 1");
   await waitForReady();
+});
+
+test("startup without PostgreSQL stays live and recovers readiness without a restart", async () => {
+  assert.equal(startup.live.body.status, "alive");
+  assert.equal(startup.ready.body.dependencies.postgres, "down");
+  assert.equal((await request("/api/ready", 200)).body.dependencies.postgres, "up");
 });
 
 test("readiness bounds a stalled PostgreSQL probe and recovers", async () => {
@@ -303,6 +316,22 @@ test("startup rejects invalid required settings without echoing configured secre
     assert.equal(result.status, 1, name);
     assert.match(result.stderr, new RegExp(name));
     assert.doesNotMatch(result.stderr, /private-invalid-fixture/);
+  }
+});
+
+test("test setup rejects the application database and a non-loopback host", () => {
+  const previous = process.env.TEST_DB_NAME;
+  const host = process.env.DB_HOST;
+  try {
+    process.env.TEST_DB_NAME = process.env.DB_NAME;
+    assert.throws(() => isolatedConfig("test"), /distinct/);
+    process.env.TEST_DB_NAME = "railwayx_isolation_test";
+    process.env.DB_HOST = "db.example.invalid";
+    assert.throws(() => isolatedConfig("test"), /local/);
+  } finally {
+    if (previous === undefined) delete process.env.TEST_DB_NAME;
+    else process.env.TEST_DB_NAME = previous;
+    process.env.DB_HOST = host;
   }
 });
 

@@ -48,3 +48,9 @@ The browser tracking demo is available under /tracking/ with synthetic journeys.
 - To read the catalogs, request /api/stations or /api/trains with page and limit. Defaults are page 1 and 50 rows, with a maximum limit of 100. Follow nextPage until null. Booking history still uses beforeId.
 
 For visual tracking verification, seed the isolated development database, set TRACKING_DEMO_ENABLED=true, TRACKING_MODE=demo and TRACKING_TIME_SCALE=60, then start `node server.js`. Open /tracking/?journey=<seed-id> on the same HTTP origin. Confirm the browser shows Connected. Click Subscribe and confirm speed, coordinates and progress change. Click Unsubscribe and confirm the display stops receiving updates. Check the browser console for CSP or connection errors. The automated suite covers the HTTP assets, headers and Socket.IO stream.
+
+## QA commands
+
+With isolated PostgreSQL and Redis running, set `$env:TEST_DB_NAME = 'railwayx_phase8_test'` and `$env:TEST_REDIS_URL = 'redis://127.0.0.1:16379'`. Run `node db/setup.js test`, `npm.cmd test` and `npm.cmd run test:coverage`. Node reports line, branch and function coverage for loaded server and src files.
+
+For the benchmark, point TEST_DB_NAME at a separate local database ending in _test, such as railwayx_phase8bench_test. Run setup for that database and then `npm.cmd run benchmark` when the integration suite is idle. The script seeds synthetic bookings and runs 108 requests with a concurrency of four. Its Redis keys use a random namespace and expire. Synthetic database rows are retained across runs.
