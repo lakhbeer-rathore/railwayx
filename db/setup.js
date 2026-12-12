@@ -54,11 +54,39 @@ async function migrate(client, database) {
   }
 }
 
+function composeConfig(mode) {
+  const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, DB_SSL, NODE_ENV } = process.env;
+  if (DB_HOST !== "postgres" || DB_PORT !== "5432" || DB_USER !== "railwayx" ||
+      DB_NAME !== "railwayx_container" || !DB_PASSWORD || DB_SSL !== "false") {
+    throw new Error("Expected the dedicated RailwayX Compose database settings");
+  }
+  if (mode === "compose-seed" && NODE_ENV !== "development") {
+    throw new Error("Synthetic Compose seeding requires NODE_ENV=development");
+  }
+  return { host: DB_HOST, port: 5432, user: DB_USER, password: DB_PASSWORD, database: DB_NAME };
+}
+
+async function prepareDatabase(config, seedData) {
+  const client = new Client(config);
+  try {
+    await client.connect();
+    await migrate(client, config.database);
+    if (seedData) console.log(await require("./seed").seed(client));
+    console.log(`Ready: ${config.database}`);
+  } finally {
+    await client.end();
+  }
+}
+
 async function setup(mode) {
+  if (mode === "compose-migrate" || mode === "compose-seed") {
+    return prepareDatabase(composeConfig(mode), mode === "compose-seed");
+  }
+
   const config = isolatedConfig(mode);
   const maintenance = new Client({ ...config, database: "postgres" });
-  await maintenance.connect();
   try {
+    await maintenance.connect();
     const existing = await maintenance.query("SELECT 1 FROM pg_database WHERE datname = $1", [config.database]);
     if (!existing.rowCount) {
       try {
@@ -72,20 +100,14 @@ async function setup(mode) {
     await maintenance.end();
   }
 
-  const client = new Client(config);
-  await client.connect();
-  try {
-    await migrate(client, config.database);
-    if (mode === "dev") console.log(await require("./seed").seed(client));
-    console.log(`Ready: ${config.database}`);
-  } finally {
-    await client.end();
-  }
+  await prepareDatabase(config, mode === "dev");
 }
 
 if (require.main === module) {
   const mode = process.argv[2];
-  if (!["dev", "test"].includes(mode)) throw new Error("Expected dev or test");
+  if (!["dev", "test", "compose-migrate", "compose-seed"].includes(mode)) {
+    throw new Error("Expected dev, test, compose-migrate or compose-seed");
+  }
   setup(mode).catch(error => {
     console.error(error.message);
     process.exitCode = 1;

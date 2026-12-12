@@ -1,0 +1,94 @@
+name: railwayx
+
+x-app-image: &app-image
+  image: railwayx:local
+  build: .
+
+x-database-env: &database-env
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: railwayx_container
+  DB_USER: railwayx
+  DB_PASSWORD: ${RAILWAYX_DB_PASSWORD:?Set RAILWAYX_DB_PASSWORD in the Compose env file}
+  DB_SSL: "false"
+
+services:
+  app:
+    <<: *app-image
+    environment:
+      <<: *database-env
+      PORT: "3000"
+      NODE_ENV: ${RAILWAYX_NODE_ENV:-development}
+      JWT_SECRET: ${RAILWAYX_JWT_SECRET:?Set RAILWAYX_JWT_SECRET in the Compose env file}
+      REDIS_URL: ${RAILWAYX_REDIS_URL-redis://redis:6379/0}
+      REDIS_NAMESPACE: railwayx:container
+      TRACKING_DEMO_ENABLED: ${RAILWAYX_TRACKING_DEMO_ENABLED:-false}
+      TRACKING_MODE: ${RAILWAYX_TRACKING_MODE:-timetable}
+      TRACKING_TIME_SCALE: ${RAILWAYX_TRACKING_TIME_SCALE:-1}
+    ports:
+      - "127.0.0.1:${RAILWAYX_HTTP_PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    init: true
+    stop_grace_period: 15s
+    restart: unless-stopped
+    mem_limit: 768m
+
+  migrate:
+    <<: *app-image
+    command: ["node", "db/setup.js", "compose-migrate"]
+    environment: *database-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    mem_limit: 256m
+
+  seed:
+    <<: *app-image
+    profiles: ["demo"]
+    command: ["node", "db/setup.js", "compose-seed"]
+    environment:
+      <<: *database-env
+      NODE_ENV: ${RAILWAYX_NODE_ENV:-development}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+    mem_limit: 256m
+
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: railwayx_container
+      POSTGRES_USER: railwayx
+      POSTGRES_PASSWORD: ${RAILWAYX_DB_PASSWORD:?Set RAILWAYX_DB_PASSWORD in the Compose env file}
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30"]
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "railwayx", "-d", "railwayx_container"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+    mem_limit: 512m
+
+  redis:
+    image: redis:8.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    tmpfs: ["/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
+    mem_limit: 160m
+
+volumes:
+  postgres-data:

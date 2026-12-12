@@ -1,0 +1,36 @@
+name: railwayx-qa
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: railwayx_qa
+      POSTGRES_PASSWORD: ${RAILWAYX_TEST_DB_PASSWORD:?Set a disposable QA database password}
+      POSTGRES_DB: railwayx_compose_test
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30"]
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - postgres-test-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "railwayx_qa", "-d", "railwayx_compose_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+
+  redis:
+    image: redis:8.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs: ["/data"]
+    ports:
+      - "127.0.0.1:16380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    mem_limit: 160m
+
+volumes:
+  postgres-test-data:

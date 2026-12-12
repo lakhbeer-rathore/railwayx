@@ -1,5 +1,11 @@
 # Test results
 
+## Phase 9 database and Compose milestone
+
+- On Node 24.14.0, `TEST_DB_NAME=railwayx_phase9_test` with `node db/setup.js test` applied migrations 001–005 to a dedicated database. A second run passed. Guard checks rejected the native PostgreSQL hostname in Compose migration mode and a production seed request before connecting.
+- `npm run test:coverage` with isolated PostgreSQL and live test Redis passed 71, failed 0 and skipped 0. Coverage was 95.91% lines, 90.32% branches and 94.55% functions.
+- Portable Compose v5.8.1 passed `config --quiet` for the application, the demo profile and the separate QA project. Docker Engine and WSL were unavailable. Image build and live container checks remain unexecuted.
+
 ## Phase 8A baseline
 
 - `TEST_DB_NAME=railwayx_phase8_test` with `node db/setup.js test` created an isolated database and applied migrations 001–005. Running setup again passed without changing recorded migrations.
