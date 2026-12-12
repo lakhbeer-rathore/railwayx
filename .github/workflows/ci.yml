@@ -77,6 +77,7 @@ jobs:
     timeout-minutes: 15
     env:
       RAILWAYX_HTTP_PORT: "13000"
+      RAILWAYX_API_DOCS_ENABLED: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,6 +118,7 @@ jobs:
           docker compose up -d --build
           wait_ready ready
           curl --fail --silent --show-error http://127.0.0.1:13000/api/health
+          curl --fail --silent --show-error http://127.0.0.1:13000/docs/openapi.json | cmp api/openapi.json -
           curl --fail --silent --show-error 'http://127.0.0.1:13000/socket.io/?EIO=4&transport=polling' | grep '^0{'
           docker compose exec -T redis redis-cli ping | grep -Fx PONG
           test "$(query 'SELECT count(*) FROM public.railwayx_schema_migrations')" -ge 5

@@ -1,5 +1,7 @@
 # Architecture
 
+See the [implementation diagrams](DIAGRAMS.md) and [API contract walkthrough](API.md) alongside this reference.
+
 ## Container topology
 
 The Node 24 runtime image runs Express and Socket.IO on the same port as a non-root user. The development Compose network resolves `postgres` and `redis` internally and publishes only the app port to loopback. A one-shot job waits for PostgreSQL to accept TCP connections and applies migrations before the app starts. The readiness probe requires PostgreSQL and allows degraded Redis. Redis starts independently and uses memory only. The PostgreSQL 18 data volume survives ordinary Compose shutdown.

@@ -1,5 +1,13 @@
 # Test results
 
+## Phase 10 final verification
+
+- Plain `npm test` and `npm run test:coverage` each passed all 71 tests with zero failures and zero skips on isolated PostgreSQL and loopback Redis. Coverage was 95.96% lines, 90.34% branches and 92.27% functions. An earlier run overlapping dependency installation timed out in the invalid-settings startup test. Both final runs passed without a test timeout change.
+- Migrations 001–005 were applied on a fresh test target, and setup repeated successfully. The documented dev setup also passed on `railwayx_phase10_dev` with synthetic fixtures. No new migration was added.
+- `npm audit` reported zero vulnerabilities. The Compose application, demo and QA configurations, `actionlint`, Bash syntax and tracked JavaScript syntax checks passed. Production HTTP checks confirmed disabled documentation returned 404 while liveness returned 200.
+- Repository review checked private-file paths across reachable Git history and screened 330 historical text blobs for recognizable credential formats. It flagged no candidates. Local Markdown links and anchors passed. Existing screenshots remained untracked.
+- Unexecuted: browser interaction, Docker build and runtime, and GitHub Actions. The browser inventory returned no available provider. There is no Docker Engine and no configured GitHub remote.
+
 ## Phase 10 API packaging
 
 - Swagger Parser accepted OpenAPI 3.0.3. The path/method inventory matched all 22 registered JSON operations. The Postman export passed its v2.1 schema and the environment template passed variable checks.
