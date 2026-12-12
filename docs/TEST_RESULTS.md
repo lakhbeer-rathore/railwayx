@@ -10,6 +10,7 @@
 - Added eight cases: four PostgreSQL lock-gated races, literal SQL punctuation handling, PostgreSQL and Redis startup failure/recovery, and rejection of unsafe test targets. Existing cases retain JWT, ownership, escalation, input, CORS, logging, metrics, runtime outages, cache/limits, tracking and shutdown coverage.
 - Initial coverage attempt: 69 passed, 1 failed, 0 skipped. The role test received a 500 after roughly the 3-second database connection budget. The test harness now keeps idle connections longer and uses a larger connection and HTTP budget. Production timeouts are unchanged.
 - `npm.cmd run test:coverage` rerun: 71 passed, 0 failed, 0 skipped. Native Node coverage of loaded server and src files measured **95.91% lines, 90.30% branches and 94.55% functions**. This excludes browser execution, migration SQL and test code.
+- Subsequent plain `npm.cmd test` repeat: 71 passed, 0 failed, 0 skipped in approximately 71 seconds.
 - Lock gates observed blocked PostgreSQL backends before releasing them. Verified one committed assignment for six claims, two valid adjacent ranges, FIFO RAC/waiting-list promotions, no partial competing group, and confirmation losing to an expiry worker while a second worker skipped the lock.
 - Checked 68 JavaScript files for syntax. `git diff --check` passed, and .env remains ignored with only .env.example tracked. npm audit reported zero known vulnerabilities. Browser visual verification was unexecuted because the browser host and native bridge were unavailable. Instructions remain in SETUP.md.
 
