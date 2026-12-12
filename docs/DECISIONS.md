@@ -1,5 +1,9 @@
 # Decisions
 
+## Release consolidation
+
+- Preserve history and phase checkpoints. Advance local `main` with a fast-forward only. Publish only the reviewed default branch after authorization. Keep historical metadata visibility, native verification and hosted results explicit in the release checklist.
+
 ## Phase 10 API packaging
 
 - Keep the OpenAPI contract as a checked-in artifact. Swagger UI serves local assets and the spec on the same origin. The browser uses no external validator and does not persist its authorization token. Allow Swagger's inline styles on its HTML page only. Documentation defaults to off in native production and requires an explicit Compose toggle.

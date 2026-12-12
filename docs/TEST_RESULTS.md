@@ -1,5 +1,13 @@
 # Test results
 
+## Release preparation
+
+- Applied migrations 001–005 on the fresh isolated `railwayx_release_test` database. The live Redis coverage run passed 71 tests, failed 0 and skipped 0. Coverage measured 95.96% lines, 90.35% branches and 92.27% functions. The current `npm audit` reported zero vulnerabilities.
+- Revalidated OpenAPI, all 22 route/method registrations, the Postman 2.1 schema and blank Postman credential fields. Tracked JavaScript passed syntax checks. The application, demo and QA Compose configurations passed static validation alongside `actionlint` and Bash syntax.
+- Checked 55 relative Markdown links and reran the documented synthetic demo setup in `railwayx_release_demo_dev`. Native HTTP checks returned 200 for liveness, readiness, Swagger UI, OpenAPI JSON, the tracking page and a simulated journey snapshot.
+- Reviewed 515 reachable Git objects, including checks across 345 named file blobs, for sensitive filenames, recognizable credentials, literal private data and the eligible local credential value without printing it. The only content finding was a workstation path in an older project-context revision. Commit author/committer metadata also includes a Gmail address. No historical rewrite was made.
+- Hosted CI, live container checks and visual browser verification remain pending. No remote was configured.
+
 ## Phase 10 final verification
 
 - Plain `npm test` and `npm run test:coverage` each passed all 71 tests with zero failures and zero skips on isolated PostgreSQL and loopback Redis. Coverage was 95.96% lines, 90.34% branches and 92.27% functions. An earlier run overlapping dependency installation timed out in the invalid-settings startup test. Both final runs passed without a test timeout change.
