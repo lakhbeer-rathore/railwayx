@@ -1,5 +1,12 @@
 # Decisions
 
+## Phase 9 containers and CI
+
+- Use an official Node 24 Debian slim build and runtime, install locked production dependencies and run as the image's unprivileged `node` user. Compose supplies environment variables at runtime and the build context excludes environment files.
+- Keep a dedicated hardcoded Compose migration target. Use the existing migration ledger and advisory lock for all modes. Synthetic data requires the demo profile and development mode.
+- PostgreSQL gates startup and owns persistent storage. Redis remains optional and does not keep durable data. The app stack and QA stack use different volumes and network identities.
+- Run the native Node suite on Linux with disposable PostgreSQL and Redis service containers. Keep a separate Compose smoke job for the packaged application. Workflow permissions are read-only and reusable actions are pinned to release commits.
+
 ## Phase 8 QA decisions
 
 - Run integration files sequentially against the same dedicated database. Each file creates synthetic fixtures, and the expiry worker can sweep other journeys in that database. Reservation cases still issue concurrent requests within their file.

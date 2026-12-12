@@ -1,4 +1,4 @@
-# Local PostgreSQL setup
+# RailwayX setup
 
 ## Optional local Redis
 
@@ -54,3 +54,83 @@ For visual tracking verification, seed the isolated development database, set TR
 With isolated PostgreSQL and Redis running, set `$env:TEST_DB_NAME = 'railwayx_phase8_test'` and `$env:TEST_REDIS_URL = 'redis://127.0.0.1:16379'`. Run `node db/setup.js test`, `npm.cmd test` and `npm.cmd run test:coverage`. Node reports line, branch and function coverage for loaded server and src files.
 
 For the benchmark, point TEST_DB_NAME at a separate local database ending in _test, such as railwayx_phase8bench_test. Run setup for that database and then `npm.cmd run benchmark` when the integration suite is idle. The script seeds synthetic bookings and runs 108 requests with a concurrency of four. Its Redis keys use a random namespace and expire. Synthetic database rows are retained across runs.
+
+## Docker quick start
+
+Use a supported Linux-container Docker Engine with Compose v2 or later. Confirm `docker version` shows both client and server, and run `docker compose version`. On a supported Windows computer, verify hardware virtualization and WSL 2.1.5 or later, then install and start Docker Desktop using its WSL 2 backend. Enable or update WSL only with the machine owner's approval. Docker lists 8 GB system RAM. The verified development laptop has 5.94 GiB usable RAM and no Docker or WSL. Use a Docker-capable machine for this verification or use the native setup above. [Docker Desktop Windows requirements](https://docs.docker.com/desktop/setup/install/windows-install/)
+
+In PowerShell, create the ignored environment file once. Open it and fill both blank secrets with different random strings of at least 32 characters. You can generate each value with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` in a private terminal.
+
+```powershell
+Copy-Item .env.docker.example .env.docker
+docker compose --env-file .env.docker config --quiet
+docker compose --env-file .env.docker up --build -d
+docker compose --env-file .env.docker ps -a
+curl.exe --fail http://127.0.0.1:3000/api/health
+curl.exe --fail http://127.0.0.1:3000/api/ready
+```
+
+For a standalone image build, run `docker build -t railwayx:local .`. Compose publishes only the loopback HTTP port. Set `RAILWAYX_HTTP_PORT` to a free port if 3000 is taken. Native PostgreSQL and Redis can keep running while the app stack runs. Redis takes no durable data and can be disabled by setting `RAILWAYX_REDIS_URL=`. A Redis outage can yield HTTP 200 with `degraded` readiness. PostgreSQL failure yields HTTP 503.
+
+### Migrations and optional tracking fixtures
+
+PostgreSQL initializes the `railwayx_container` database on an empty volume. The one-shot migration job runs the versioned SQL and must exit successfully before Compose starts the app. When upgrading, back up first, update the checked-out code, then run:
+
+```powershell
+docker compose --env-file .env.docker stop app
+docker compose --env-file .env.docker build app
+docker compose --env-file .env.docker run --rm migrate
+docker compose --env-file .env.docker up -d app
+```
+
+Resume traffic once the migration command exits zero and the readiness endpoint passes. Each migration runs once under the existing advisory lock and checksum ledger. Keep existing migration files byte-stable apart from line endings and add a new numbered file for schema changes.
+
+Set `RAILWAYX_TRACKING_DEMO_ENABLED=true`, `RAILWAYX_TRACKING_MODE=demo` and `RAILWAYX_TRACKING_TIME_SCALE=60` in `.env.docker` and recreate the app with `docker compose --env-file .env.docker up -d`. In development mode only, run the demo seed explicitly:
+
+```powershell
+docker compose --env-file .env.docker --profile demo run --rm seed
+```
+
+Each seed invocation adds a new synthetic fixture. Open `http://127.0.0.1:3000/tracking/?journey=<journey-id>` using an ID from the printed `journeys` array. The seeded rider has login disabled. Register a separate demo account to exercise booking. See the manual tracking verification steps above.
+
+### Logs, shutdown and PostgreSQL persistence
+
+```powershell
+docker compose --env-file .env.docker logs --tail=100 app migrate postgres redis
+docker compose --env-file .env.docker restart postgres app
+docker compose --env-file .env.docker down
+```
+
+Normal `down` sends the app a termination signal and retains the named PostgreSQL volume. `down --volumes` deletes that database volume and its contents. Keep the same Compose project name and database credentials when restarting. The official PostgreSQL image uses the initial password only when initializing an empty volume. For an existing volume, coordinate a database password rotation with the corresponding environment update. [PostgreSQL Docker storage guide](https://docs.docker.com/guides/postgresql/immediate-setup-and-data-persistence/)
+
+To back up, use a fresh filename and store the dump outside Git with restricted access:
+
+```powershell
+docker compose --env-file .env.docker exec -T postgres pg_dump -Fc -U railwayx -d railwayx_container -f /tmp/railwayx.dump
+docker compose --env-file .env.docker cp postgres:/tmp/railwayx.dump ./railwayx.dump
+```
+
+Verify the dump with `pg_restore --list` and rehearse restoration into a fresh isolated PostgreSQL database. If startup stalls, inspect `ps -a` and migration logs first. Check disk space and container memory on a slow host. The local stack shares a database owner between app and migration jobs. A public deployment would need separate application permissions and deployment-managed secrets.
+
+### Isolated container dependencies for tests
+
+Run this in a dedicated PowerShell session. Reuse the same disposable password for the QA volume between runs. Keep the application database out of `TEST_DB_NAME`.
+
+```powershell
+$env:RAILWAYX_TEST_DB_PASSWORD = 'replace-with-your-disposable-qa-password'
+docker compose -f compose.test.yaml up -d --wait
+$env:DB_HOST = '127.0.0.1'
+$env:DB_PORT = '55432'
+$env:DB_USER = 'railwayx_qa'
+$env:DB_PASSWORD = $env:RAILWAYX_TEST_DB_PASSWORD
+$env:DB_NAME = 'railwayx_qa_workspace'
+$env:DB_SSL = 'false'
+$env:TEST_DB_NAME = 'railwayx_compose_test'
+$env:TEST_REDIS_URL = 'redis://127.0.0.1:16380'
+npm.cmd ci
+node db/setup.js test
+npm.cmd run test:coverage
+docker compose -f compose.test.yaml down
+```
+
+Tests load their own synthetic fixtures. The QA project uses different ports and a separate volume. Ordinary shutdown keeps the QA volume. GitHub Actions runs equivalent isolated dependencies with dynamic host ports, syntax checks, coverage and audit, plus a Compose smoke job for build, migrations, seed, readiness, Redis degradation and recovery, restart persistence and shutdown. It runs on pushes, pull requests and manual dispatch. No remote or Actions run was available during Phase 9.

@@ -1,5 +1,11 @@
 # Architecture
 
+## Container topology
+
+The Node 24 runtime image runs Express and Socket.IO on the same port as a non-root user. The development Compose network resolves `postgres` and `redis` internally and publishes only the app port to loopback. A one-shot job waits for PostgreSQL to accept TCP connections and applies migrations before the app starts. The readiness probe requires PostgreSQL and allows degraded Redis. Redis starts independently and uses memory only. The PostgreSQL 18 data volume survives ordinary Compose shutdown.
+
+The QA stack uses a separate Compose project and test database, with explicit loopback ports for the native Node test runner. The CI jobs use disposable service databases and a separate fresh Compose smoke stack.
+
 `server.js` loads environment variables and starts the app. `src/app.js` creates Express, parses JSON, mounts routes and exposes liveness. Routes dispatch to controllers for HTTP input and output. Services own SQL and booking transactions. `src/db/db.js` exports one pg Pool. Reads use pool.query. Writes reserve a client for the entire transaction, roll back on failure and release it in finally.
 
 | HTTP route | Current behavior |

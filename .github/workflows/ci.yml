@@ -1,0 +1,138 @@
+name: RailwayX CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: Integration and coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: railwayx_ci
+          POSTGRES_PASSWORD: disposable-ci-fixture
+          POSTGRES_DB: railwayx_ci_test
+        ports:
+          - "5432/tcp"
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U railwayx_ci -d railwayx_ci_test"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+      redis:
+        image: redis:8.4-alpine
+        ports:
+          - "6379/tcp"
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: npm ci
+      - name: Check JavaScript syntax
+        run: git ls-files -z -- '*.js' | xargs -0 -r -n 1 node --check
+        shell: bash
+      - name: Migrate and run tests with coverage
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.postgres.ports['5432'] }}
+          DB_USER: railwayx_ci
+          DB_PASSWORD: disposable-ci-fixture
+          DB_NAME: railwayx_ci_workspace
+          DB_SSL: "false"
+          TEST_DB_NAME: railwayx_ci_test
+          TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}
+        shell: bash
+        run: |
+          node db/setup.js test
+          node db/setup.js test
+          coverage_log="$RUNNER_TEMP/railwayx-coverage.log"
+          npm run test:coverage | tee "$coverage_log"
+          {
+            echo '### Node.js coverage'
+            echo '```'
+            grep 'all files' "$coverage_log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Audit dependencies
+        if: ${{ !cancelled() }}
+        run: npm audit
+
+  container:
+    name: Compose smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RAILWAYX_HTTP_PORT: "13000"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and verify the Compose stack
+        shell: bash
+        run: |
+          export RAILWAYX_DB_PASSWORD="$(openssl rand -hex 32)"
+          export RAILWAYX_JWT_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$RAILWAYX_DB_PASSWORD"
+          echo "::add-mask::$RAILWAYX_JWT_SECRET"
+          cleanup() {
+            result=$?
+            if (( result != 0 )); then
+              docker compose ps -a || true
+              docker compose logs --tail=80 app migrate postgres redis || true
+            fi
+            docker compose down
+          }
+          trap cleanup EXIT
+          wait_ready() {
+            expected=$1
+            for attempt in {1..30}; do
+              if curl --silent --fail --max-time 2 http://127.0.0.1:13000/api/ready |
+                 grep -q "\"status\":\"$expected\""; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
+          query() {
+            docker compose exec -T postgres psql -XAtq -v ON_ERROR_STOP=1 \
+              -U railwayx -d railwayx_container -c "$1"
+          }
+
+          docker compose config --quiet
+          docker compose up -d --build
+          wait_ready ready
+          curl --fail --silent --show-error http://127.0.0.1:13000/api/health
+          curl --fail --silent --show-error 'http://127.0.0.1:13000/socket.io/?EIO=4&transport=polling' | grep '^0{'
+          docker compose exec -T redis redis-cli ping | grep -Fx PONG
+          test "$(query 'SELECT count(*) FROM public.railwayx_schema_migrations')" -ge 5
+          test "$(query 'SELECT count(*) FROM public.trains')" = 0
+          docker compose run --rm migrate
+          docker compose --profile demo run --rm seed
+          trains="$(query 'SELECT count(*) FROM public.trains')"
+          test "$trains" -gt 0
+
+          docker compose stop redis
+          wait_ready degraded
+          docker compose start redis
+          wait_ready ready
+          docker compose restart postgres app
+          wait_ready ready
+          test "$(query 'SELECT count(*) FROM public.trains')" = "$trains"
+          docker compose stop app
+          app_id="$(docker compose ps --all --quiet app)"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$app_id")" = 0

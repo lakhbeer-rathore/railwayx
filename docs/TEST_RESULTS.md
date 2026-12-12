@@ -5,6 +5,9 @@
 - On Node 24.14.0, `TEST_DB_NAME=railwayx_phase9_test` with `node db/setup.js test` applied migrations 001–005 to a dedicated database. A second run passed. Guard checks rejected the native PostgreSQL hostname in Compose migration mode and a production seed request before connecting.
 - `npm run test:coverage` with isolated PostgreSQL and live test Redis passed 71, failed 0 and skipped 0. Coverage was 95.91% lines, 90.32% branches and 94.55% functions.
 - Portable Compose v5.8.1 passed `config --quiet` for the application, the demo profile and the separate QA project. Docker Engine and WSL were unavailable. Image build and live container checks remain unexecuted.
+- Production-only `npm ci --omit=dev` passed in a temporary directory. Express was installed and the Socket.IO client dev dependency was absent. Full `npm audit` reported zero vulnerabilities.
+- `node --check` passed for all tracked JavaScript. `actionlint` 1.7.12 initially flagged numeric service-port selectors. Quoted selectors cleared both findings, and `bash -n` passed for the Compose smoke script. Compose rejected a blank required environment file as expected.
+- Not executed: GitHub Actions, Docker image build, fresh container volume, container migrations/seed, application startup and booking flows inside containers, containerized dependency suite, container restart/persistence and graceful container stop. Native integration covers booking, Redis fallback, Socket.IO and application shutdown. No new browser run.
 
 ## Phase 8A baseline
 
