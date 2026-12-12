@@ -1,5 +1,11 @@
 # Test results
 
+## Phase 10 API packaging
+
+- Swagger Parser accepted OpenAPI 3.0.3. The path/method inventory matched all 22 registered JSON operations. The Postman export passed its v2.1 schema and the environment template passed variable checks.
+- Newman passed 36 requests and 55 assertions against `railwayx_phase10_test` and isolated Redis, including core reservation, conflicting allocation, RAC admission and promotion, metrics, and simulated tracking. Each response matched its documented schema. Swagger HTML, local assets, raw JSON and scoped CSP passed HTTP checks.
+- The browser host and native Windows pipe were unavailable. Swagger and tracking visual interaction remain unexecuted.
+
 ## Phase 9 database and Compose milestone
 
 - On Node 24.14.0, `TEST_DB_NAME=railwayx_phase9_test` with `node db/setup.js test` applied migrations 001–005 to a dedicated database. A second run passed. Guard checks rejected the native PostgreSQL hostname in Compose migration mode and a production seed request before connecting.

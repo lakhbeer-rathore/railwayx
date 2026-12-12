@@ -6,6 +6,8 @@
 !src/**
 !public/
 !public/**
+!api/
+!api/openapi.json
 !db/
 !db/setup.js
 !db/seed.js

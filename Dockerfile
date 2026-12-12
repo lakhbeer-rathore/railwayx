@@ -10,6 +10,7 @@ COPY --from=dependencies /app/node_modules ./node_modules
 COPY package.json server.js ./
 COPY src ./src
 COPY public ./public
+COPY api ./api
 COPY db ./db
 
 USER node

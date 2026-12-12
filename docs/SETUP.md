@@ -59,7 +59,7 @@ For the benchmark, point TEST_DB_NAME at a separate local database ending in _te
 
 Use a supported Linux-container Docker Engine with Compose v2 or later. Confirm `docker version` shows both client and server, and run `docker compose version`. On a supported Windows computer, verify hardware virtualization and WSL 2.1.5 or later, then install and start Docker Desktop using its WSL 2 backend. Enable or update WSL only with the machine owner's approval. Docker lists 8 GB system RAM. The verified development laptop has 5.94 GiB usable RAM and no Docker or WSL. Use a Docker-capable machine for this verification or use the native setup above. [Docker Desktop Windows requirements](https://docs.docker.com/desktop/setup/install/windows-install/)
 
-In PowerShell, create the ignored environment file once. Open it and fill both blank secrets with different random strings of at least 32 characters. You can generate each value with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` in a private terminal.
+In PowerShell, create the ignored environment file once. Open it and fill both blank secrets with independent 32-byte random keys encoded as 64 hex characters. Generate each value with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` in a private terminal.
 
 ```powershell
 Copy-Item .env.docker.example .env.docker

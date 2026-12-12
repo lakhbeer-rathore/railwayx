@@ -19,6 +19,7 @@ services:
       <<: *database-env
       PORT: "3000"
       NODE_ENV: ${RAILWAYX_NODE_ENV:-development}
+      API_DOCS_ENABLED: ${RAILWAYX_API_DOCS_ENABLED:-false}
       JWT_SECRET: ${RAILWAYX_JWT_SECRET:?Set RAILWAYX_JWT_SECRET in the Compose env file}
       REDIS_URL: ${RAILWAYX_REDIS_URL-redis://redis:6379/0}
       REDIS_NAMESPACE: railwayx:container

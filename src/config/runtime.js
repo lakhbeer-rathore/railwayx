@@ -22,6 +22,7 @@ module.exports = {
   jsonLimitBytes: integer("HTTP_JSON_LIMIT_BYTES", 65536, 1024, 1048576),
   allowedOrigins: origins("HTTP_ALLOWED_ORIGINS"),
   trackingDemoEnabled: boolean("TRACKING_DEMO_ENABLED", !production),
+  apiDocsEnabled: boolean("API_DOCS_ENABLED", !production),
   shutdownTimeoutMs: integer("SHUTDOWN_TIMEOUT_MS", 10000, 100, 60000),
   httpRequestTimeoutMs: integer("HTTP_REQUEST_TIMEOUT_MS", 30000, 1000, 120000),
 };

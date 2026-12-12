@@ -1,5 +1,9 @@
 # Decisions
 
+## Phase 10 API packaging
+
+- Keep the OpenAPI contract as a checked-in artifact. Swagger UI serves local assets and the spec on the same origin. The browser uses no external validator and does not persist its authorization token. Allow Swagger's inline styles on its HTML page only. Documentation defaults to off in native production and requires an explicit Compose toggle.
+
 ## Phase 9 containers and CI
 
 - Use an official Node 24 Debian slim build and runtime, install locked production dependencies and run as the image's unprivileged `node` user. Compose supplies environment variables at runtime and the build context excludes environment files.

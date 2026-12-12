@@ -42,7 +42,7 @@ if (config.trackingDemoEnabled) {
   const demo = express.static(path.join(__dirname, "../public/tracking"));
   mount("/tracking", demo);
 }
-
+if (config.apiDocsEnabled) mount("/docs", require("./routes/docs.routes"));
 
 app.get("/api/health", liveness);
 app.get("/api/ready", readiness);

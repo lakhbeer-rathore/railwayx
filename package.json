@@ -12,6 +12,9 @@
   "author": "",
   "license": "ISC",
   "type": "commonjs",
+  "scarfSettings": {
+    "enabled": false
+  },
   "dependencies": {
     "cors": "^2.8.6",
     "dotenv": "^18.0.7",
@@ -21,7 +24,8 @@
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "redis": "^5.12.5",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "swagger-ui-dist": "5.36.0"
   },
   "overrides": {
     "engine.io-client": {

@@ -3,19 +3,25 @@ const cors = require("cors");
 const config = require("../config/runtime");
 const { HttpError } = require("../http");
 
+const directives = {
+  defaultSrc: ["'self'"],
+  scriptSrc: ["'self'"],
+  scriptSrcAttr: ["'none'"],
+  styleSrc: ["'self'"],
+  connectSrc: ["'self'"],
+  objectSrc: ["'none'"],
+  baseUri: ["'none'"],
+  frameAncestors: ["'none'"],
+  upgradeInsecureRequests: config.production ? [] : null,
+};
+
 const headers = helmet({
-  contentSecurityPolicy: { directives: {
-    defaultSrc: ["'self'"],
-    scriptSrc: ["'self'"],
-    scriptSrcAttr: ["'none'"],
-    styleSrc: ["'self'"],
-    connectSrc: ["'self'"],
-    objectSrc: ["'none'"],
-    baseUri: ["'none'"],
-    frameAncestors: ["'none'"],
-    upgradeInsecureRequests: config.production ? [] : null,
-  } },
+  contentSecurityPolicy: { directives },
   strictTransportSecurity: config.production ? undefined : false,
+});
+
+const docsCsp = helmet.contentSecurityPolicy({
+  directives: { ...directives, styleSrc: ["'self'", "'unsafe-inline'"] },
 });
 
 const corsHeaders = cors({
@@ -36,4 +42,4 @@ function httpCors(req, res, next) {
   corsHeaders(req, res, next);
 }
 
-module.exports = { headers, httpCors };
+module.exports = { headers, httpCors, docsCsp };
