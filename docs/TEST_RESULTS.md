@@ -1,5 +1,10 @@
 # Test results
 
+## Phase 8A baseline
+
+- `TEST_DB_NAME=railwayx_phase8_test` with `node db/setup.js test` created an isolated database and applied migrations 001–005. Running setup again passed without changing recorded migrations.
+- Test Redis on port 16379 answered PONG. `npm.cmd test` with that endpoint and the fresh PostgreSQL database ran all 63 cases with zero failures or skips.
+
 ## Phase 7 final verification
 
 | Check | Observed result |
