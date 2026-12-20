@@ -1,5 +1,7 @@
 # Architecture
 
+The independent React frontend uses Vite's development proxy for `/api` and `/socket.io`. Axios sends bearer tokens on authenticated requests, and Socket.IO follows the selected journey only while subscribed. The React seat grid is advisory. Reservation and queue writes still use the existing PostgreSQL transaction and constraints. See the .
+
 See the [implementation diagrams](DIAGRAMS.md) and [API contract walkthrough](API.md) alongside this reference.
 
 ## Container topology

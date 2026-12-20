@@ -1,6 +1,6 @@
 # RailwayX
 
-RailwayX is a railway reservation and simulated train-tracking backend. It handles two linked problems. Travelers need to find trains and book a berth for only the part of the route they travel. The reservation system must still allocate that berth correctly when several requests arrive together or a hold expires.
+RailwayX is a backend-focused full-stack railway reservation and simulated train-tracking project. Travelers can find trains, book berths for the legs they travel and manage bookings in a React app. PostgreSQL protects the inventory when multiple requests arrive together or a hold expires.
 
 ## What it does
 
@@ -11,6 +11,8 @@ RailwayX is a railway reservation and simulated train-tracking backend. It handl
 - Inspect liveness, dependency readiness, structured logs and optional token-protected metrics. Redis accelerates public search and supports rate limiting.
 
 **Stack** JavaScript (CommonJS), Node.js 24, Express 5, PostgreSQL 18 with node-postgres, Redis, Socket.IO, Helmet, Pino, Swagger UI and the Node test runner.
+
+The frontend uses React, Vite, React Router, Axios, Context, Socket.IO Client, Lucide and plain CSS. See the [setup guide](docs/SETUP.md) for startup and API configuration.
 
 ## How reservations work
 
@@ -37,6 +39,15 @@ node server.js
 ```
 
 The dev setup applies versioned migrations and adds a synthetic fixture. Save its station codes, dates and journey IDs. The example rider is disabled, so register a fresh synthetic account for the demo. Open [Swagger UI](http://localhost:3000/docs/) or [readiness](http://localhost:3000/api/ready). Use the [setup guide](docs/SETUP.md) for test and Redis configuration.
+
+When using the React frontend, set `HTTP_ALLOWED_ORIGINS` and `TRACKING_ALLOWED_ORIGINS` to `http://127.0.0.1:5173` in the backend process. Run the frontend independently in a second terminal:
+
+```powershell
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run dev
+```
+
+Open [RailwayX](http://127.0.0.1:5173/). Search using the fixture's station codes and origin date. The frontend includes reservation and queue workflows, PNR lookup and simulated tracking. [Local setup](docs/SETUP.md)
 
 ### Run with Docker
 
@@ -76,6 +87,7 @@ In the Phase 8 loopback benchmark, four concurrent clients sent 108 requests on 
 | Path | Contents |
 | --- | --- |
 | `server.js`, `src/` | HTTP server, services, auth, tracking, Redis and observability |
+| `frontend/` | React application, API and Socket.IO clients, styles and frontend tests |
 | `db/` | PostgreSQL migrations and synthetic seed |
 | `api/`, `postman/`, `public/` | OpenAPI, request collection, Swagger UI and tracking demo |
 | `test/` | Native integration tests and benchmark |

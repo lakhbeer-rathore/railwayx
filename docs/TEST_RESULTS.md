@@ -3,6 +3,10 @@
 ## Phase 11 frontend milestone
 
 - `npm --prefix frontend run build` and `npm --prefix frontend test` passed with three unit cases. The separate Vite proxy integration test passed against isolated PostgreSQL and live Redis, including authentication, expired JWT rejection, ownership, multi-passenger booking, cancellation, seat release, RAC and waiting-list promotion, and live simulated Socket.IO updates.
+- The completed integration case also proved subscription cleanup and the front-end API error reported after stopping the backend. The isolated backend regression suite passed 71 tests, with 0 failures and 0 skips. No server change or migration was required.
+- The new frontend CI job passed local workflow validation. The package lock, first-party code and raster hero asset are tracked. Local environments, dependencies and build output are ignored. Hosted Actions and Docker runtime were outside this rerun.
+- Installed Chromium on Windows passed the browser workflow against the migrated isolated development database. Verified protected-route redirect, registration, login, station-backed search, selection of two berths, countdown, confirmation, history, PNR, cancellation and restored availability, empty search, tracking subscription and live progress, unsubscribe and logout. Checked a 390-pixel mobile layout with no horizontal overflow. An initial browser pass found a missing favicon. The final run had no unexpected console errors.
+- RAC and wait-list promotion, expired tokens, cross-owner 404, seat conflicts, API outage handling and subscription cleanup were covered by the frontend integration or unit checks. The browser pass covered the standard reservation rather than reproducing each API failure visually.
 
 ## Release preparation
 

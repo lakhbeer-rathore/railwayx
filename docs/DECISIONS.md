@@ -1,5 +1,11 @@
 # Decisions
 
+## Phase 11 frontend
+
+- Keep the React package independent of Express. Use a Vite HTTP and WebSocket proxy locally and exact backend browser-origin allowlists. Keep the backend Docker image and CI checks, with a separate frontend build job.
+- Keep authorization and seat integrity on the API. Session storage contains the expiring browser bearer token. Registration, booking, confirmation and cancellation use existing request shapes and transitions.
+- Read timeline and arrival estimates from tracking REST, then subscribe to one journey. The client removes listeners and disconnects on route changes or unsubscribe.
+
 ## Release consolidation
 
 - Preserve history and phase checkpoints. Advance local `main` with a fast-forward only. Publish only the reviewed default branch after authorization. Keep historical metadata visibility, native verification and hosted results explicit in the release checklist.

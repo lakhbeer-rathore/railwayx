@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowRight, CalendarDays, MapPinned, Radio, Ticket, TrainFront } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import SearchForm from '../components/SearchForm.jsx';
@@ -54,14 +55,16 @@ function JourneyResult({ train }) {
 
 export function SearchResults() {
   const [params] = useSearchParams();
+  const [revision, setRevision] = useState(0);
   const form = Object.fromEntries(['from', 'to', 'date'].map(key => [key, params.get(key) || '']));
   const valid = Object.values(form).every(Boolean);
-  const results = useResource(valid ? '/trains/search?' + new URLSearchParams(form) : null);
+  const results = useResource(valid ? '/trains/search?' + new URLSearchParams(form) : null, undefined, revision);
   return <section className="wrap page">
     <PageHeading title="Train journeys" description={valid ? `${form.from} → ${form.to} · ${formatDate(form.date)}` : 'Choose stations and an origin date to start.'} />
     <SearchForm key={params.toString()} initial={form} compact />
     <div className="section-top"><h2>Search results</h2>{results.data && <p>{results.data.count} journeys</p>}</div>
-    <Feedback {...results} empty={results.data?.count === 0 ? 'No scheduled journeys match this route and origin date.' : null} />
+    <Feedback {...results} onRetry={results.error ? () => setRevision(revision + 1) : undefined}
+      empty={results.data?.count === 0 ? 'No scheduled journeys match this route and origin date.' : null} />
     <div className="stack">{results.data?.data.map(train => <JourneyResult key={train.journey_id} train={train} />)}</div>
   </section>;
 }

@@ -38,7 +38,7 @@ test('Vite to PostgreSQL: auth, selection, hold, history, queue and live trackin
   t.after(() => backend.shutdown());
   await once(backend.server, 'listening');
   process.env.RAILWAYX_BACKEND_ORIGIN = 'http://127.0.0.1:' + backend.server.address().port;
-  const vite = await createServer({ server: { port: 0, hmr: false } });
+  const vite = await createServer({ logLevel: 'silent', server: { port: 0, hmr: false } });
   t.after(() => vite.close());
   await vite.listen();
   const base = 'http://127.0.0.1:' + vite.httpServer.address().port;
@@ -123,4 +123,6 @@ test('Vite to PostgreSQL: auth, selection, hold, history, queue and live trackin
   const count = snapshots.length;
   await delay(200);
   assert.equal(snapshots.length, count);
+  await backend.shutdown();
+  await assert.rejects(get('/ready'), /RailwayX is unreachable/);
 });

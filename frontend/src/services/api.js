@@ -12,9 +12,11 @@ api.interceptors.response.use(response => response.data, error => {
     }));
   }
   const data = error.response?.data;
-  const failure = new Error(data?.message || (error.response
-    ? 'The server could not complete this request.'
-    : 'RailwayX is unreachable. Check the backend connection and try again.'));
+  const unavailable = !error.response ||
+    (error.response.status >= 500 && !data?.message);
+  const failure = new Error(data?.message || (unavailable
+    ? 'RailwayX is unreachable. Check the backend connection and try again.'
+    : 'The server could not complete this request.'));
   failure.status = error.response?.status;
   failure.code = data?.code;
   return Promise.reject(failure);

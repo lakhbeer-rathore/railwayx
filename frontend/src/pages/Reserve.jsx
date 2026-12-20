@@ -120,7 +120,9 @@ function SeatPicker({ path, journeyId, from, to, revision, refresh }) {
       {availability.data && <p className="help">{availability.data.segment.from} → {availability.data.segment.to} · {availability.data.data.filter(seat => seat.is_available).length} available</p>}
       {Array.from(coaches, ([coach, seats]) => <div key={coach} className="coach">
         <h3>Coach {coach} <small>{seats[0].coach_class}</small></h3>
-        <div className="seat-layout">{seats.map(seat => {
+        <div className="seat-layout">{seats.toSorted((first, second) =>
+          first.seat_number.localeCompare(second.seat_number, undefined, { numeric: true })
+        ).map(seat => {
           const selected = chosen.some(item => item.seat.seat_id === seat.seat_id);
           return <button type="button" key={seat.seat_id} aria-pressed={selected}
             aria-label={`Coach ${coach} berth ${seat.seat_number}, ${seat.is_available ? 'available' : queue ? 'queue preference' : 'unavailable'}`}
