@@ -7,18 +7,28 @@ const jwt = require("jsonwebtoken");
 module.exports = function authCases({ request, jsonRequest, pool, getFixture, getOwnerToken, passenger, bookingRequest }) {
   const password = crypto.randomBytes(24).toString("hex");
   const email = `auth-${crypto.randomBytes(8).toString("hex")}@example.invalid`;
-  const registration = { name: "Second Rider", email, password };
+  const registration = { name: "Second Rider", email, password, confirmPassword: password };
+  const codes = new Map();
+  require("../src/mail/transport").setTestSender(async ({ to, text }) => {
+    const otp = /code is (\d{6})/.exec(text)?.[1];
+    if (otp) codes.set(to, otp);
+  });
+  const verify = (challengeId, address, status = 200, otp = codes.get(address)) =>
+    request("/auth/verify", status, jsonRequest({ challengeId, otp }));
   let user;
   let token;
 
   function publicProfile(data) {
-    assert.deepEqual(Object.keys(data).sort(), ["created_at", "email", "id", "name", "role"]);
+    assert.deepEqual(Object.keys(data).sort(), ["created_at", "email", "email_verified_at", "id", "name", "phone", "role"]);
   }
 
   test("registration normalizes email, stores a hash, and exposes only a public profile", async () => {
-    const response = await request("/auth/register", 201,
+    const response = await request("/auth/register", 202,
       jsonRequest({ ...registration, email: ` ${email.toUpperCase()} ` }));
-    user = response.data;
+    assert.equal(response.data.otp, undefined);
+    assert.equal((await pool.query("SELECT id FROM users WHERE email=$1", [email])).rowCount, 0);
+    user = (await verify(response.data.challengeId, email)).data.user;
+    await verify(response.data.challengeId, email, 400);
     publicProfile(user);
     assert.equal(user.email, email);
     assert.equal(user.role, "USER");
@@ -31,11 +41,12 @@ module.exports = function authCases({ request, jsonRequest, pool, getFixture, ge
     await request("/auth/register", 409, jsonRequest({ ...registration, email: email.toUpperCase() }));
     const competing = { ...registration, email: `race-${email}` };
     const result = await Promise.allSettled([
-      request("/auth/register", 201, jsonRequest(competing)),
-      request("/auth/register", 201, jsonRequest(competing)),
+      request("/auth/register", 202, jsonRequest(competing)),
+      request("/auth/register", 202, jsonRequest(competing)),
     ]);
     assert.equal(result.filter(entry => entry.status === "fulfilled").length, 1);
-    assert.equal(result.find(entry => entry.status === "rejected").reason.actual, 409);
+    assert.equal(result.find(entry => entry.status === "rejected").reason.actual, 429);
+    await verify(result.find(entry => entry.status === "fulfilled").value.data.challengeId, competing.email);
     const saved = await pool.query("SELECT id FROM users WHERE email = $1", [competing.email]);
     assert.equal(saved.rowCount, 1);
   });
@@ -151,5 +162,73 @@ module.exports = function authCases({ request, jsonRequest, pool, getFixture, ge
     assert.ok(next.data.every(row => row.id < first.nextBeforeId));
     await request("/bookings?limit=51", 400);
     await request("/bookings?beforeId=0", 400);
+  });
+
+  test("OTP attempts, cooldown, resend, expiry and legacy verification are enforced", async () => {
+    const address = `resend-${email}`;
+    const created = (await request("/auth/register", 202, jsonRequest({ ...registration, email: address }))).data;
+    const resend = () => jsonRequest({ challengeId: created.challengeId });
+    await request("/auth/resend", 429, resend());
+    const valid = codes.get(address);
+    const incorrect = valid === "000000" ? "000001" : "000000";
+    for (let attempt = 0; attempt < 5; attempt++) await verify(created.challengeId, address, 400, incorrect);
+    await verify(created.challengeId, address, 400, valid);
+    await pool.query("UPDATE auth_challenges SET created_at=clock_timestamp()-interval '65 seconds' WHERE id=$1", [created.challengeId]);
+    const next = (await request("/auth/resend", 202, resend())).data;
+    assert.notEqual(next.challengeId, created.challengeId);
+    await verify(created.challengeId, address, 400);
+    await pool.query("UPDATE auth_challenges SET expires_at=clock_timestamp() WHERE id=$1", [next.challengeId]);
+    await verify(next.challengeId, address, 400);
+    await pool.query("UPDATE users SET email_verified_at=NULL WHERE id=$1", [user.id]);
+    const login = (await request("/auth/login", 202, jsonRequest({ email,password }))).data;
+    assert.equal(login.verificationRequired, true);
+    assert.equal(login.accessToken, undefined);
+    await verify(login.challengeId,email);
+  });
+
+  test("refresh rotates cookies, requires CSRF protection and logout revokes bearer access", async () => {
+    const login = await request("/auth/login", 200, { ...jsonRequest({ email,password }), captureHeaders:true });
+    const header = login.headers.get("Set-Cookie");
+    assert.match(header, /HttpOnly.*SameSite=Strict/i);
+    assert.match(header, /Path=\/api\/auth/i);
+    const cookie = header.split(";")[0];
+    const post = value => ({ method:"POST",headers:{ Cookie:value,"X-RailwayX-CSRF":"1" },captureHeaders:true });
+    await request("/auth/refresh",403,{ method:"POST",headers:{ Cookie:cookie } });
+    const rotated = await request("/auth/refresh",200,post(cookie));
+    const next = rotated.headers.get("Set-Cookie").split(";")[0];
+    assert.notEqual(next,cookie);
+    await request("/auth/refresh",401,post(cookie));
+    await request("/auth/logout",204,post(next));
+    await request("/auth/me",401,undefined,rotated.body.data.accessToken);
+  });
+
+  test("password reset is single use and invalidates every existing session", async () => {
+    const forgotten = (await request("/auth/forgot",202,jsonRequest({ email }))).data;
+    const missing = (await request("/auth/forgot",202,jsonRequest({ email:`missing-${email}` }))).data;
+    assert.deepEqual(Object.keys(forgotten).sort(),Object.keys(missing).sort());
+    assert.equal(forgotten.otp,undefined);
+    const { resetToken } = (await verify(forgotten.challengeId,email)).data;
+    const newPassword = password + "new";
+    const body = jsonRequest({ resetToken,password:newPassword,confirmPassword:newPassword });
+    await request("/auth/reset",204,body);
+    await request("/auth/reset",400,body);
+    await request("/auth/me",401,undefined,token);
+    await request("/auth/login",401,jsonRequest({ email,password }));
+    await request("/auth/login",200,jsonRequest({ email,password:newPassword }));
+  });
+
+  test("profile changes preserve verified email and password change requires the current password", async () => {
+    const currentPassword = password + "new";
+    const { data } = await request("/auth/login",200,jsonRequest({ email,password:currentPassword }));
+    const edited = await request("/auth/me",200,{ ...jsonRequest({ name:"Edited synthetic name",phone:null }),method:"PATCH" },data.accessToken);
+    assert.equal(edited.data.name,"Edited synthetic name");
+    assert.equal(edited.data.email,email);
+    assert.ok(edited.data.email_verified_at);
+    const changed = password + "changed";
+    const update = old => jsonRequest({ currentPassword:old,password:changed,confirmPassword:changed });
+    await request("/auth/password",400,update("wrong"),data.accessToken);
+    await request("/auth/password",204,update(currentPassword),data.accessToken);
+    await request("/auth/me",401,undefined,data.accessToken);
+    await request("/auth/login",200,jsonRequest({ email,password:changed }));
   });
 };

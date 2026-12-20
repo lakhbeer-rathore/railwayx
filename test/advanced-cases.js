@@ -54,7 +54,8 @@ module.exports = function advancedCases({ request, jsonRequest, pool, passenger 
     const adjacent = await book(f, [seat], last);
     assert.equal(adjacent.data.travel_segment, "[2,3)");
     const read = await request(`/bookings/${adjacent.data.id}`, 200);
-    assert.deepEqual(read.data.segment, { ...last, from_sequence: 2, to_sequence: 3 });
+    assert.deepEqual(read.data.segment, { ...last, from_sequence: 2, to_sequence: 3,
+      from_name: "Synthetic Junction", to_name: "Synthetic Terminus" });
     assert.equal(read.data.passengers[0].travel_segment, "[2,3)");
     assert.equal((await book(f, [seat], { from: f.from, to: f.to }, 409)).code, "SEAT_CONFLICT");
     for (const invalid of [{ from: f.from }, { from: "UNKNOWN", to: f.via }, { from: f.to, to: f.from }]) {

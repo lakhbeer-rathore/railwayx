@@ -9,6 +9,7 @@ frontend/dist/
 frontend/playwright-report/
 frontend/test-results/
 *.log
+*.eml
 *.dump
 *.backup
 *.pem

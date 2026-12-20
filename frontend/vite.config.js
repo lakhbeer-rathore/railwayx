@@ -5,7 +5,6 @@ export default defineConfig(({ mode }) => {
   const { RAILWAYX_BACKEND_ORIGIN = 'http://127.0.0.1:3000' } = loadEnv(mode, process.cwd(), 'RAILWAYX_');
   const proxy = {
     '/api': { target: RAILWAYX_BACKEND_ORIGIN, changeOrigin: true },
-    '/socket.io': { target: RAILWAYX_BACKEND_ORIGIN, changeOrigin: true, ws: true },
   };
   return {
     plugins: [react()],

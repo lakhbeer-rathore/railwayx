@@ -138,7 +138,6 @@ jobs:
           wait_ready ready
           curl --fail --silent --show-error http://127.0.0.1:13000/api/health
           curl --fail --silent --show-error http://127.0.0.1:13000/docs/openapi.json | cmp api/openapi.json -
-          curl --fail --silent --show-error 'http://127.0.0.1:13000/socket.io/?EIO=4&transport=polling' | grep '^0{'
           docker compose exec -T redis redis-cli ping | grep -Fx PONG
           test "$(query 'SELECT count(*) FROM public.railwayx_schema_migrations')" -ge 5
           test "$(query 'SELECT count(*) FROM public.trains')" = 0

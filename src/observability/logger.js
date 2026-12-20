@@ -12,7 +12,9 @@ function createLogger(destination) {
     base: { service: "railwayx" },
     redact: {
       paths: [
-        "password", "password_hash", "accessToken", "token", "authorization", "cookie",
+        "password", "password_hash", "confirmPassword", "currentPassword",
+        "accessToken", "refreshToken", "resetToken", "otp", "smtpPassword", "otpSecret",
+        "token", "authorization", "cookie",
         "cookies", "passengers", "body", "headers", "req", "res", "err", "request", "response",
         "database", "redisUrl", "jwtSecret",
       ],

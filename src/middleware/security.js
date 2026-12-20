@@ -26,8 +26,9 @@ const docsCsp = helmet.contentSecurityPolicy({
 
 const corsHeaders = cors({
   origin: true,
+  credentials: true,
   methods: ["GET", "HEAD", "POST", "PATCH", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-RailwayX-CSRF"],
   exposedHeaders: ["X-Request-Id", "Retry-After", "WWW-Authenticate"],
   maxAge: 600,
 });

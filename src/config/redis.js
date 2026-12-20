@@ -36,6 +36,8 @@ module.exports = {
   limits: {
     register: integerSetting("RATE_LIMIT_REGISTER", 10, 10000),
     login: integerSetting("RATE_LIMIT_LOGIN", 20, 10000),
+    otp: integerSetting("RATE_LIMIT_OTP", 30, 10000),
+    refresh: integerSetting("RATE_LIMIT_REFRESH", 60, 10000),
     search: integerSetting("RATE_LIMIT_SEARCH", 120, 10000),
     availability: integerSetting("RATE_LIMIT_AVAILABILITY", 120, 10000),
     booking: integerSetting("RATE_LIMIT_BOOKING", 30, 10000),

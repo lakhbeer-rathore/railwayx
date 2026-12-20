@@ -1,6 +1,7 @@
 const journeys = require("../services/journeys.service");
 const { HttpError, parseId } = require("../http");
 const { parseSegment } = require("../services/segments.service");
+const { farePerPassengerPaise } = require("../services/fare");
 
 async function getJourneySeats(req, res) {
   const journeyId = parseId(req.params.journeyId);
@@ -16,7 +17,7 @@ async function getJourneySeats(req, res) {
     journeyId, coachId, coachId ? null : coachClass, parseSegment(req.query.from, req.query.to)
   );
   return res.json({
-    success: true, journeyId, ...(coachId ? { coachId } : { coachClass }), segment, count: data.length, data,
+    success: true, journeyId, ...(coachId ? { coachId } : { coachClass }), segment, count: data.length, data, farePerPassengerPaise,
   });
 }
 

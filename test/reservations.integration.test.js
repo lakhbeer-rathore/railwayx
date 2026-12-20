@@ -66,9 +66,9 @@ async function request(path, status, options, token = path.startsWith("/bookings
     signal: AbortSignal.timeout(10000), ...options,
     headers: { ...options?.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   });
-  const body = await response.json();
+  const body = response.status === 204 ? null : await response.json();
   assert.equal(response.status, status, JSON.stringify(body));
-  return body;
+  return options?.captureHeaders ? { body, headers: response.headers } : body;
 }
 
 function jsonRequest(body) {
@@ -153,11 +153,11 @@ test("multiple passengers can be booked, looked up, confirmed, cancelled and reb
   assert.equal((await transition(booking.id, "confirm", 200)).data.booking_status, "CONFIRMED");
   const confirmed = (await request(`/bookings/${booking.id}`, 200)).data.passengers;
   assert.ok(confirmed.every(row => row.seat_assignment_status === "CONFIRMED" && row.hold_expires_at === null));
-  await transition(booking.id, "confirm", 409);
+  await transition(booking.id, "confirm", 200);
   assert.equal((await transition(booking.id, "cancel", 200)).booking.booking_status, "CANCELLED");
   const cancelled = (await request(`/bookings/${booking.id}`, 200)).data.passengers;
   assert.ok(cancelled.every(row => row.seat_assignment_status === "RELEASED"));
-  await transition(booking.id, "cancel", 409);
+  await transition(booking.id, "cancel", 200);
   const released = (await request(availability(), 200)).data.filter(row => seats.includes(row.seat_id));
   assert.ok(released.every(row => row.is_available));
   const retry = await book(seats);
@@ -227,6 +227,7 @@ test("confirmation rolls back when any hold expired or a legacy passenger has no
     UPDATE booking_passengers SET hold_expires_at = now() - interval '1 second'
     WHERE booking_id = $1 AND seat_id = $2
   `, [booking.id, seats[1]]);
+  assert.equal((await transition(booking.id, "cancel", 409)).code, "INVALID_SEAT_HOLD");
   assert.equal((await transition(booking.id, "confirm", 409)).code, "INVALID_SEAT_HOLD");
   const afterExpiry = (await request(`/bookings/${booking.id}`, 200)).data;
   assert.equal(afterExpiry.booking_status, "PENDING");
@@ -281,3 +282,113 @@ require("./advanced-cases")({ request, jsonRequest, pool, passenger });
 require("./concurrency-cases")({ request, jsonRequest, pool, passenger });
 require("./migration-cases")(pool);
 require("./allocation-cases")({ request, jsonRequest, pool });
+const { inflateSync } = require("node:zlib");
+
+function pdfText(buffer) {
+  const content = buffer.toString("latin1");
+  return [...content.matchAll(/\/Filter \/FlateDecode[\s\S]*?stream\r?\n([\s\S]*?)\r?\nendstream/g)]
+    .flatMap(match => {
+      const decoded = inflateSync(Buffer.from(match[1],"latin1")).toString("latin1");
+      return [...decoded.matchAll(/\[((?:<[^>]+>\s*-?[0-9.]+\s*)+)\] TJ/g)].map(line =>
+        [...line[1].matchAll(/<([a-f0-9]+)>/gi)].map(part => Buffer.from(part[1],"hex").toString("latin1")).join(""));
+    }).join("\n");
+}
+
+test("selective cancellation and refund survive concurrent retries while the other passengers keep their berths", async () => {
+  const client = await pool.connect();
+  let group;
+  try { group = await seed(client, { password:crypto.randomBytes(24).toString("hex") }); } finally { client.release(); }
+  const segment = { from: group.from, to: group.to };
+  const { data: booking } = await request("/bookings",201,bookingRequest(
+    group.seats.slice(0,4).map((seatId,index) => passenger(seatId,{ name:"Sample Passenger " + (index+1) })),
+    group.journeys[0],segment));
+  const root = "/bookings/" + booking.id;
+  async function ticket(expected, token = ownerToken) {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api${root}/ticket`, {
+      headers:token ? { Authorization:"Bearer " + token } : {},
+    });
+    assert.equal(response.status,expected);
+    if (expected === 200) {
+      assert.match(response.headers.get("content-type"),/^application\/pdf/);
+      assert.match(response.headers.get("content-disposition"),new RegExp(booking.pnr));
+      assert.equal(response.headers.get("cache-control"),"no-store");
+      return pdfText(Buffer.from(await response.arrayBuffer()));
+    }
+    await response.text();
+  }
+  await ticket(401,null);
+  const other = await require("../src/auth/sessions").createSession(pool,group.userId);
+  await ticket(404,require("../src/auth/tokens").issueAccessToken(group.userId,other.id));
+  await ticket(409);
+  await Promise.all([transition(booking.id,"confirm",200),transition(booking.id,"confirm",200)]);
+  const before = await ticket(200);
+  assert.match(before,/Electronic Reservation Ticket/);
+  assert.match(before,/NOT VALID FOR TRAVEL/);
+  assert.match(before,/Sample Passenger 4/);
+  assert.match(before,new RegExp(booking.pnr));
+  const selection = id => jsonRequest({ passengerIds:[id] });
+  const id = booking.passengers[0].passenger_id;
+  await request(root + "/cancel-passengers",400,selection(2147483647));
+  // An isolated test-only constraint forces the event insertion to fail after the refund and release.
+  await pool.query(`ALTER TABLE booking_mail_outbox ADD CONSTRAINT qa_force_cancel_rollback
+    CHECK (event_key <> 'CANCELLATION_PARTIAL:${booking.id}:${id}') NOT VALID`);
+  try {
+    await request(root + "/cancel-passengers",500,selection(id));
+    const unchanged = (await request(root,200)).data;
+    assert.equal(unchanged.fare.refund_paise,0);
+    assert.equal(unchanged.passengers[0].reservation_status,"CONFIRMED");
+  } finally {
+    await pool.query("ALTER TABLE booking_mail_outbox DROP CONSTRAINT qa_force_cancel_rollback");
+  }
+  await Promise.all([request(root + "/cancel-passengers",200,selection(id)),
+    request(root + "/cancel-passengers",200,selection(id))]);
+  const actual = (await request(root,200)).data;
+  assert.equal(actual.pnr,booking.pnr);
+  assert.equal(actual.booking_status,"CONFIRMED");
+  assert.deepEqual(actual.passengers.map(p => p.reservation_status),["CANCELLED","CONFIRMED","CONFIRMED","CONFIRMED"]);
+  assert.deepEqual(actual.fare,{ original_paise:200000,active_paise:150000,fee_paise:0,refund_paise:50000 });
+  const seats = (await request(availability("coachId=" + group.coach,group.journeys[0]),200)).data;
+  assert.deepEqual(seats.slice(0,4).map(row => row.is_available),[true,false,false,false]);
+  const after = await ticket(200);
+  assert.match(after,/Sample Passenger 1.*CANCELLED/);
+  assert.match(after,/Refund recorded INR 500\.00/);
+  await transition(booking.id,"cancel",200);
+  await transition(booking.id,"cancel",200);
+  const final = (await request(root,200)).data;
+  assert.equal(final.booking_status,"CANCELLED");
+  assert.equal(final.fare.refund_paise,200000);
+  const rows = (await pool.query("SELECT kind FROM booking_mail_outbox WHERE booking_id=$1 ORDER BY id",[booking.id])).rows;
+  assert.deepEqual(rows.map(row => row.kind),["BOOKING_CONFIRMED","CANCELLATION_PARTIAL","CANCELLATION_FULL"]);
+});
+
+test("booking email retries after SMTP failure and attaches a current PDF without rolling back the booking", async () => {
+  const { data: booking } = await book([fixture.seats.at(-1)],201,fixture.journeys[1]);
+  await transition(booking.id,"confirm",200);
+  const { deliverNext } = require("../src/mail/outbox");
+  const { setTestSender } = require("../src/mail/transport");
+  let attempted = 0;
+  let attachment;
+  setTestSender(async message => {
+    if (!message.subject.includes(booking.pnr)) return;
+    attempted++;
+    if (attempted === 1) throw Object.assign(new Error("Mock transient SMTP failure"),{ code:"ECONNECTION" });
+    attachment = message.attachments[0];
+  });
+  const state = async () => (await pool.query(`SELECT id,state,attempts,next_attempt_at>clock_timestamp() AS backing_off
+    FROM booking_mail_outbox WHERE booking_id=$1`,[booking.id])).rows[0];
+  for (let count=0; count<500 && attempted === 0; count++) {
+    if (!await deliverNext()) break;
+  }
+  const failed = await state();
+  assert.equal(attempted,1);
+  assert.equal(failed.state,"PENDING");
+  assert.equal(failed.attempts,1);
+  assert.equal(failed.backing_off,true);
+  assert.equal((await request("/bookings/" + booking.id,200)).data.booking_status,"CONFIRMED");
+  await pool.query(`UPDATE booking_mail_outbox SET state='SENDING',lease_id=$2,lease_until=clock_timestamp()-interval '1 second'
+    WHERE id=$1`,[failed.id,crypto.randomUUID()]);
+  assert.equal(await deliverNext(),true);
+  assert.equal(attempted,2);
+  assert.equal((await state()).state,"SENT");
+  assert.match(pdfText(attachment.content),new RegExp(booking.pnr));
+});

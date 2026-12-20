@@ -6,7 +6,6 @@ const net = require("node:net");
 const { setTimeout: delay } = require("node:timers/promises");
 const { after, before, test } = require("node:test");
 const { Client } = require("pg");
-const { io } = require("socket.io-client");
 const { isolatedConfig } = require("../db/setup");
 const { seed } = require("../db/seed");
 
@@ -22,7 +21,6 @@ process.env.NODE_ENV = "test";
 process.env.HTTP_JSON_LIMIT_BYTES = "2048";
 process.env.HTTP_ALLOWED_ORIGINS = "https://console.example";
 process.env.TRUSTED_PROXY_CIDRS = "";
-process.env.TRACKING_DEMO_ENABLED = "true";
 process.env.SHUTDOWN_TIMEOUT_MS = "1000";
 process.env.METRICS_TOKEN = randomBytes(32).toString("hex");
 
@@ -225,8 +223,8 @@ test("unexpected database errors expose only a generic correlated error", async 
   assert.doesNotMatch(JSON.stringify(captured), /private SQL|passenger details/);
 });
 
-test("Helmet keeps demo assets same-origin and HTTP CORS allows only configured browser origins", async () => {
-  const response = await fetch(base + "/tracking/");
+test("Helmet sets API security headers and HTTP CORS allows only configured browser origins", async () => {
+  const response = await fetch(base + "/api/health");
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.equal(response.headers.get("x-powered-by"), null);
@@ -235,11 +233,7 @@ test("Helmet keeps demo assets same-origin and HTTP CORS allows only configured 
   assert.match(policy, /script-src 'self'/);
   assert.match(policy, /connect-src 'self'/);
   assert.doesNotMatch(policy, /upgrade-insecure-requests|unsafe-inline/);
-  assert.match(await response.text(), /\/socket.io\/socket.io.js/);
-  const clientAsset = await fetch(base + "/socket.io/socket.io.js");
-  assert.equal(clientAsset.status, 200);
-  assert.match(clientAsset.headers.get("x-request-id"), /^[a-f0-9-]{36}$/);
-  await clientAsset.text();
+  await response.text();
 
   const preflight = await fetch(base + "/api/bookings", {
     method: "OPTIONS", headers: {
@@ -289,18 +283,11 @@ test("metrics require a dedicated token and report only aggregate observations",
 
   const search = new URLSearchParams({ from: fixture.from, to: fixture.to, date: fixture.dates[0] });
   await request(`/api/trains/search?${search}`, 200);
-  const socket = io(base, { transports: ["websocket"], reconnection: false, timeout: 3000 });
-  try {
-    await once(socket, "connect", { signal: AbortSignal.timeout(4000) });
-    const latest = (await snapshot()).body;
-    assert.ok(latest.requests > first.body.requests);
-    assert.ok(latest.requestDurationMsTotal >= first.body.requestDurationMsTotal);
-    assert.equal(latest.searchCacheBypasses, first.body.searchCacheBypasses + 1);
-    assert.equal(latest.activeSockets, 1);
-    for (const value of Object.values(latest)) assert.equal(typeof value, "number");
-  } finally {
-    socket.disconnect();
-  }
+  const latest = (await snapshot()).body;
+  assert.ok(latest.requests > first.body.requests);
+  assert.ok(latest.requestDurationMsTotal >= first.body.requestDurationMsTotal);
+  assert.equal(latest.searchCacheBypasses, first.body.searchCacheBypasses + 1);
+  for (const value of Object.values(latest)) assert.equal(typeof value,"number");
 });
 
 test("startup rejects invalid required settings without echoing configured secrets", () => {

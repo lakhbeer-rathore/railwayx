@@ -2,28 +2,28 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
-import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { io } from 'socket.io-client';
 import { createServer } from 'vite';
 
 const require = createRequire(import.meta.url);
 require('dotenv').config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
 
-test('Vite to PostgreSQL: auth, selection, hold, history, queue and live tracking', { timeout: 55000 }, async t => {
+test('Vite to PostgreSQL: auth, selection, hold, history, queue and timetable', { timeout: 55000 }, async t => {
   assert.ok(process.env.TEST_DB_NAME, 'Set TEST_DB_NAME to an explicitly isolated PostgreSQL test database');
   const target = require('../../db/setup.js').isolatedConfig('test');
   assert.equal(target.database, process.env.TEST_DB_NAME);
   Object.assign(process.env, {
     DB_NAME: target.database, NODE_ENV: 'test',
     JWT_SECRET: randomBytes(32).toString('hex'),
-    TRACKING_DEMO_ENABLED: 'true', TRACKING_MODE: 'demo', TRACKING_TIME_SCALE: '60',
-    TRACKING_DEMO_LEAD_SECONDS: '0', TRACKING_INTERVAL_MS: '100',
     HTTP_ALLOWED_ORIGINS: 'http://127.0.0.1:5173',
-    TRACKING_ALLOWED_ORIGINS: 'http://127.0.0.1:5173',
     REDIS_URL: process.env.TEST_REDIS_URL || '', REDIS_NAMESPACE: 'railwayx:frontend:' + randomUUID(),
     LOG_LEVEL: 'silent',
+  });
+  const codes = new Map();
+  require('../../src/mail/transport.js').setTestSender(async ({ to,text }) => {
+    const code = /code is (\d{6})/.exec(text)?.[1];
+    if (code) codes.set(to,code);
   });
   const pool = require('../../src/db/db.js');
   const client = await pool.connect();
@@ -44,14 +44,17 @@ test('Vite to PostgreSQL: auth, selection, hold, history, queue and live trackin
   const base = 'http://127.0.0.1:' + vite.httpServer.address().port;
   process.env.VITE_API_BASE_URL = base + '/api';
   const { get, post, patch, listStations } = await import('../src/services/api.js');
-  const { watchJourney } = await import('../src/services/tracking.js');
   assert.match(await (await fetch(base)).text(), /id="root"/);
   assert.equal((await get('/ready')).dependencies.postgres, 'up');
   const stations = await listStations();
   assert.ok(stations.some(station => station.code === fixture.from));
   const credentials = { email: `${randomUUID()}@example.test`, password: 'Synthetic-Password-123' };
   await assert.rejects(post('/auth/register', { ...credentials, name: '' }), { status: 400 });
-  await post('/auth/register', { ...credentials, name: 'Synthetic Rider' });
+  async function register(credentials, name) {
+    const { data } = await post('/auth/register', { ...credentials, name, confirmPassword: credentials.password });
+    await post('/auth/verify', { challengeId: data.challengeId, otp: codes.get(credentials.email) });
+  }
+  await register(credentials, 'Synthetic Rider');
   const login = (await post('/auth/login', credentials)).data;
   const auth = { token: login.accessToken };
   assert.equal((await get('/auth/me', auth)).data.email, credentials.email);
@@ -83,7 +86,7 @@ test('Vite to PostgreSQL: auth, selection, hold, history, queue and live trackin
   assert.equal((await get(byPnr, auth)).data.booking_status, 'CONFIRMED');
   assert.ok((await get(endpoint + '?limit=10', auth)).data.some(b => b.id === hold.id));
   const otherCredentials = { ...credentials, email: `${randomUUID()}@example.test` };
-  await post('/auth/register', { ...otherCredentials, name: 'Other synthetic user' });
+  await register(otherCredentials, 'Other synthetic user');
   const other = (await post('/auth/login', otherCredentials)).data;
   await assert.rejects(get(byPnr, { token: other.accessToken }), { status: 404 });
   await patch(`${endpoint}/${hold.id}/cancel`, auth);
@@ -104,25 +107,8 @@ test('Vite to PostgreSQL: auth, selection, hold, history, queue and live trackin
   await patch(`${endpoint}/${second.id}/cancel`, auth);
   await patch(`${endpoint}/${waiting.id}/cancel`, auth);
 
-  assert.equal((await get('/tracking/' + journeyId)).data.simulated, true);
-  assert.ok((await get('/tracking/' + journeyId + '/progress')).data.stops.length >= 2);
-  const snapshots = [];
-  let failure;
-  const socket = io(base, { autoConnect: false, extraHeaders: { Origin: 'http://127.0.0.1:5173' } });
-  const cleanup = watchJourney(journeyId, {
-    connection() {}, station() {}, error: message => { failure = message; }, snapshot: data => snapshots.push(data),
-  }, () => socket);
-  try {
-    for (let attempt = 0; snapshots.length < 2 && attempt < 100 && !failure; attempt++) await delay(50);
-    assert.ok(snapshots.length >= 2, failure || 'Expected snapshot and live position');
-    assert.ok(snapshots.every(item => item.simulated && item.journeyId === journeyId));
-  } finally {
-    cleanup();
-  }
-  assert.equal(socket.connected, false);
-  const count = snapshots.length;
-  await delay(200);
-  assert.equal(snapshots.length, count);
+  const route = (await get('/trains/' + train.id + '/route')).data;
+  assert.equal(route.stops.length, 3);
   await backend.shutdown();
   await assert.rejects(get('/ready'), /RailwayX is unreachable/);
 });

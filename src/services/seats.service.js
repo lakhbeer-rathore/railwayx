@@ -25,8 +25,10 @@ async function getSeatsByTrainAndCoach(trainId, coachId) {
        s.seat_type
      FROM seats s
      JOIN coaches c ON c.id = s.coach_id
+     JOIN trains t ON t.id=c.train_id
      WHERE c.train_id = $1
        AND c.id = $2
+       AND t.catalog_visible
      ORDER BY s.id`,
     [trainId, coachId]
   );

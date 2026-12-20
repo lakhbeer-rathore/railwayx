@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Clock3, RefreshCw, Search, Ticket } from 'lucide-react';
+import { ArrowRight, Clock3, Download, RefreshCw, Search, Ticket } from 'lucide-react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Button, Feedback, Field, PageHeading, Status } from '../components/UI.jsx';
 import { useResource } from '../components/useResource.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { patch } from '../services/api.js';
+import { get, patch, post } from '../services/api.js';
 import { fare, formatTimestamp, holdDeadline, isId } from '../services/reservations.js';
 
 export function History() {
@@ -22,7 +22,10 @@ export function History() {
       <div><Link className="booking-link" to={'/bookings/' + booking.id}>PNR {booking.pnr}</Link>
         <p>Booking #{booking.id} · Journey {booking.journey_id}</p><small>{formatTimestamp(booking.booked_at)} IST</small></div>
       <Status value={booking.booking_status} />
-      <Link className="button quiet" to={'/bookings/' + booking.id}>View booking <ArrowRight size={16} /></Link>
+      <div className="actions">
+        <Link className="button quiet" to={'/bookings/' + booking.id}>View booking <ArrowRight size={16} /></Link>
+        {booking.booking_status !== 'PENDING' && <TicketDownload booking={booking} token={session.token} />}
+      </div>
     </article>)}</div>
     <div className="actions paging">
       {cursor && <Button variant="outline" onClick={() => setParams({})}>Most recent</Button>}
@@ -64,6 +67,30 @@ export function Booking() {
   </section>;
 }
 
+function TicketDownload({ booking,token }) {
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState(null);
+  async function download() {
+    setBusy(true);
+    setError(null);
+    try {
+      const payload = await get('/bookings/' + booking.id + '/ticket', { token,responseType:'blob' });
+      const url = URL.createObjectURL(payload);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RailwayX-' + booking.pnr + '.pdf';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (failure) {
+      setError(failure.status === 409 ? 'Confirm the hold before downloading the ticket.' : failure);
+    } finally { setBusy(false); }
+  }
+  return <div><Button variant="outline" disabled={busy} onClick={download}><Download size={16} /> {busy ? 'Preparing ticket…' : 'Download PDF'}</Button>
+    <Feedback error={error} /></div>;
+}
+
 function BookingDetails({ path }) {
   const { session } = useAuth();
   const [revision, setRevision] = useState(0);
@@ -74,9 +101,12 @@ function BookingDetails({ path }) {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
   const [cancel, setCancel] = useState(false);
+  const [selected, setSelected] = useState([]);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const seconds = deadline ? Math.max(0, Math.ceil((deadline - clock) / 1000)) : null;
+  const eligible = booking?.passengers.filter(p => ['HELD','CONFIRMED','RAC','WAITLISTED'].includes(p.reservation_status)) || [];
+  const refund = eligible.reduce((sum,p) => sum + (selected.includes(p.passenger_id) ? p.fare_paise : 0),0);
   useEffect(() => {
     if (!deadline) return;
     const tick = () => setClock(Date.now());
@@ -92,7 +122,9 @@ function BookingDetails({ path }) {
     setError(null);
     setNotice('');
     try {
-      const result = await patch(`/bookings/${booking.id}/${action}`, { token: session.token });
+      const result = action === 'cancel'
+        ? await post(`/bookings/${booking.id}/cancel-passengers`, { passengerIds:selected }, { token:session.token })
+        : await patch(`/bookings/${booking.id}/confirm`, { token:session.token });
       setNotice(result.message);
       setRevision(current => current + 1);
     } catch (error) {
@@ -100,6 +132,7 @@ function BookingDetails({ path }) {
       if (error.status === 409) setRevision(current => current + 1);
     } finally {
       setCancel(false);
+      setSelected([]);
       setBusy(false);
       inFlight.current = false;
     }
@@ -111,24 +144,35 @@ function BookingDetails({ path }) {
     {booking && <>
       <article className="card panel stack">
         <div className="split"><h2>PNR {booking.pnr}</h2><Status value={booking.booking_status} /></div>
+        {booking.cancelled_passengers > 0 && booking.booking_status !== 'CANCELLED' &&
+          <p className="feedback">Partially cancelled · {booking.cancelled_passengers} passenger(s) cancelled</p>}
         <div className="detail-grid">
           <div><small>Train and journey</small><strong>{booking.train ? `${booking.train.number} · ${booking.train.name}` : `Journey ${booking.journey_id}`}</strong>
             {booking.train && <small>Boarding date {booking.train.boarding_date}</small>}</div>
           <div><small>Travel segment</small><strong>{booking.segment?.from || 'Origin'} → {booking.segment?.to || 'Destination'}</strong></div>
-          <div><small>Demo fare</small><strong>{fare(booking.total_amount)}</strong></div>
+          <div><small>Original simulated fare</small><strong>{fare(booking.total_amount)}</strong>
+            <small>Active fare {fare(booking.fare.active_paise / 100)}</small>
+            <small>Simulated refunds {fare(booking.fare.refund_paise / 100)}</small></div>
         </div>
         {seconds !== null && <div className="feedback"><Clock3 size={18} />{seconds ? `Hold expires in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : 'Hold deadline has passed. Refresh for the latest state.'}</div>}
         <div className="actions">
-          <Link className="button quiet" to={'/tracking?journey=' + booking.journey_id}>Track journey</Link>
           <Button variant="outline" disabled={busy} onClick={() => setRevision(revision + 1)}><RefreshCw size={16} /> Refresh status</Button>
-          {booking.booking_status === 'PENDING' && <Button disabled={busy || !seconds} onClick={() => change('confirm')}>Confirm booking</Button>}
+          {booking.booking_status === 'PENDING' && <Button disabled={busy || !seconds} onClick={() => change('confirm')}>Confirm booking (simulation)</Button>}
+          {booking.booking_status !== 'PENDING' && <TicketDownload booking={booking} token={session.token} />}
           {['PENDING', 'CONFIRMED', 'PARTIAL', 'RAC', 'WAITLISTED'].includes(booking.booking_status) &&
-            <Button variant="danger" disabled={busy || cancel} onClick={() => setCancel(true)}>Cancel booking</Button>}
+            <Button variant="danger" disabled={busy || cancel || !eligible.length} onClick={() => setCancel(true)}>Cancel passengers</Button>}
         </div>
         {cancel && <div className="cancel-confirm">
-          <p>This cancels the entire booking for all passengers. Continue?</p>
-          <div className="actions"><Button variant="outline" disabled={busy} onClick={() => setCancel(false)}>Keep booking</Button>
-            <Button variant="danger" disabled={busy} onClick={() => change('cancel')}>Yes, cancel booking</Button></div>
+          <fieldset className="stack"><legend>Choose passengers to cancel</legend>
+            {eligible.map(p => <label className="check" key={p.passenger_id}><input type="checkbox" disabled={busy}
+              checked={selected.includes(p.passenger_id)} onChange={event => setSelected(event.target.checked
+                ? [...selected,p.passenger_id] : selected.filter(id => id !== p.passenger_id))} />
+              {p.name} · {fare(p.fare_paise / 100)}</label>)}
+            <Button variant="outline" disabled={busy} onClick={() => setSelected(eligible.map(p => p.passenger_id))}>Select all remaining</Button>
+          </fieldset>
+          <p>Simulated refund {fare(refund / 100)} · No cancellation fee</p>
+          <div className="actions"><Button variant="outline" disabled={busy} onClick={() => { setCancel(false); setSelected([]); }}>Keep booking</Button>
+            <Button variant="danger" disabled={busy || !selected.length} onClick={() => change('cancel')}>Confirm cancellation</Button></div>
         </div>}
       </article>
       <article className="card panel stack"><h2>Passengers</h2>

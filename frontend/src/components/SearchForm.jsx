@@ -62,6 +62,7 @@ export default function SearchForm({ initial = {}, compact = false }) {
   const [from, setFrom] = useState(initial.from ? { code: initial.from } : null);
   const [to, setTo] = useState(initial.to ? { code: initial.to } : null);
   const [date, setDate] = useState(initial.date || '');
+  const [coachClass, setClass] = useState(initial.class || '');
   const [error, setError] = useState('');
 
   function search(event) {
@@ -69,7 +70,7 @@ export default function SearchForm({ initial = {}, compact = false }) {
     if (!from || !to) return setError('Choose a station from each list.');
     if (from.code === to.code) return setError('Choose two different stations.');
     setError('');
-    navigate('/trains?' + new URLSearchParams({ from: from.code, to: to.code, date }));
+    navigate('/trains?' + new URLSearchParams({ from: from.code, to: to.code, date, ...(coachClass ? { class:coachClass } : {}) }));
   }
 
   return <form className={`search-card card ${compact ? 'compact' : ''}`} onSubmit={search}>
@@ -84,6 +85,9 @@ export default function SearchForm({ initial = {}, compact = false }) {
       </div>}</Field>
       <Button type="submit"><Search size={18} /> Search trains</Button>
     </div>
+    <div className="search-class"><Field label="Travel class">{props => <select {...props} value={coachClass} onChange={event => setClass(event.target.value)}>
+      <option value="">All classes</option><option value="SL">Sleeper</option><option value="3A">3AC</option><option value="2A">2AC</option>
+    </select>}</Field></div>
     <p className="help">Enter the date you board. Overnight services may leave their origin a day earlier.</p>
     <Feedback error={error} />
   </form>;

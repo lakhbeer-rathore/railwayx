@@ -98,7 +98,7 @@ export default function AutomaticBooking({ journeyId, from, to, coachClass, revi
     {review && <ul className="events">{passengers.map((person, index) => <li key={index}>
       <strong>{person.name.trim()}</strong><small>Age {person.age} · {person.berthPreference || 'No berth preference'}</small>
     </li>)}</ul>}
-    <div className="split total"><span>Simulated fare</span><strong>{fare(passengers.length * 500)}</strong></div>
+    <div className="split total"><span>Simulated fare</span><strong>{selected ? fare(passengers.length * summary.data.farePerPassengerPaise / 100) : '—'}</strong></div>
     {review && <p className="help">{!allConfirmed && allowWaitlist ? 'RAC or wait-list admission is allowed if full berths run out.' : 'The group needs full berths before confirmation.'} No payment is collected.</p>}
     <Feedback error={error} />
     <div className="actions">{review && <Button variant="outline" disabled={busy} onClick={() => setReview(false)}>Edit passengers</Button>}

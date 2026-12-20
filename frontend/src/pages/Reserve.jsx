@@ -24,7 +24,7 @@ export default function Reserve() {
 function Reservation({ journeyId, params }) {
   const train = params.get('train');
   const coaches = useResource(isId(train) ? '/coaches/' + train : null);
-  const route = useResource(isId(journeyId) ? '/tracking/' + journeyId + '/progress' : null);
+  const route = useResource(isId(train) ? '/trains/' + train + '/route' : null);
   const list = coaches.data?.data || [];
   const classes = [...new Set(list.map(coach => coach.coach_class))];
   const [filter, setFilter] = useState(params.get('class') ? 'class:' + params.get('class') : '');
@@ -86,7 +86,7 @@ function SeatPicker({ path, journeyId, from, to, revision, refresh }) {
     setError(null);
     setChosen(current => current.some(item => item.seat.seat_id === seat.seat_id)
       ? current.filter(item => item.seat.seat_id !== seat.seat_id)
-      : current.length < 20 ? [...current, { seat, name: '', age: '', gender: '' }] : current);
+      : current.length < 6 ? [...current, { seat, name: '', age: '', gender: '' }] : current);
   }
 
   function update(index, field, value) {
@@ -134,7 +134,7 @@ function SeatPicker({ path, journeyId, from, to, revision, refresh }) {
           return <button type="button" key={seat.seat_id} aria-pressed={selected}
             aria-label={`Coach ${coach} berth ${seat.seat_number}, ${seat.is_available ? 'available' : queue ? 'queue preference' : 'unavailable'}`}
             className={`seat ${!seat.is_available ? 'occupied' : ''} ${selected ? 'selected' : ''}`}
-            disabled={busy || (!seat.is_available && !queue) || (!selected && chosen.length >= 20)}
+            disabled={busy || (!seat.is_available && !queue) || (!selected && chosen.length >= 6)}
             onClick={() => choose(seat)}><Armchair size={16} /> {seat.seat_number}{seat.berth_type ? <small>{seat.berth_type}</small> : null}</button>;
         })}</div>
       </div>)}
@@ -144,7 +144,7 @@ function SeatPicker({ path, journeyId, from, to, revision, refresh }) {
       }} /><span><strong>Accept RAC or waiting list</strong><small>A requested berth can be substituted with an available berth in the same class. RAC is standby and does not guarantee a full berth.</small></span></label>
     </section>
     <form className="card panel stack" onSubmit={book}>
-      <div className="split"><h2>Passenger details</h2><span className="chip">{chosen.length} / 20</span></div>
+      <div className="split"><h2>Passenger details</h2><span className="chip">{chosen.length} / 6</span></div>
       {!chosen.length && <p className="muted">Choose a berth to add a passenger.</p>}
       {chosen.map((entry, index) => <fieldset key={entry.seat.seat_id} className="passenger">
         <legend>Passenger {index + 1} · {entry.seat.coach_number} / {entry.seat.seat_number}</legend>
@@ -156,7 +156,7 @@ function SeatPicker({ path, journeyId, from, to, revision, refresh }) {
           </select>}</Field>
         </div>
       </fieldset>)}
-      <div className="split total"><span>Demo fare</span><strong>{fare(chosen.length * 500)}</strong></div>
+      <div className="split total"><span>Demo fare</span><strong>{availability.data ? fare(chosen.length * availability.data.farePerPassengerPaise / 100) : '—'}</strong></div>
       <p className="help inline">{queue ? <ShieldCheck size={17} /> : <Clock3 size={17} />} {queue ? 'Queue requests can be confirmed immediately if a berth is available.' : 'Berths are held temporarily and must be confirmed.'} No payment is collected.</p>
       <Feedback error={error} />
       <Button type="submit" disabled={!chosen.length || busy || availability.loading}>{busy ? 'Submitting…' : queue ? 'Request reservation' : 'Hold selected berths'} <ArrowRight size={17} /></Button>

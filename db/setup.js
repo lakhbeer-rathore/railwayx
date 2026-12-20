@@ -75,6 +75,10 @@ async function prepareDatabase(config, mode) {
   const client = new Client(config);
   try {
     await client.connect();
+    if (mode.startsWith("reservation")) {
+      const { rows: [snapshot] } = await client.query("SELECT to_regclass('public.railwayx_reservation_copy') AS marker");
+      if (!snapshot.marker) throw new Error("Run npm run reservation:setup before migrating or provisioning this database");
+    }
     await migrate(client, config.database);
     if (mode === "reference") {
       const input = process.argv[3] || "data/Train_details_22122017.csv";
@@ -105,6 +109,7 @@ async function setup(mode) {
   }
 
   const config = isolatedConfig(mode);
+  if (mode.startsWith("reservation")) return prepareDatabase(config, mode);
   if (mode === "dev" && [portfolioDatabase, realdataDatabase, reservationDatabase].includes(config.database)) {
     throw new Error("Use the dedicated portfolio or reference setup for this database");
   }

@@ -1,3 +1,5 @@
+const { enqueueBookingMail } = require("../mail/bookingEvents");
+
 // Call under the journey row lock. Cancellation, expiry and admission share this order.
 async function promoteReservations(client, journeyId, newBookingId = null) {
   const journey = await client.query(`
@@ -34,10 +36,12 @@ async function promoteReservations(client, journeyId, newBookingId = null) {
       UPDATE booking_passengers bp
       SET seat_id = next_passenger.seat_id, seat_assignment_status = 'CONFIRMED', rac_slot = NULL
       FROM next_passenger
-      WHERE bp.id = next_passenger.id RETURNING bp.booking_id
+      WHERE bp.id = next_passenger.id RETURNING bp.booking_id,bp.id
     `, [journeyId, trainId]);
     if (!promoted.rowCount) break;
-    changed.add(promoted.rows[0].booking_id);
+    const { booking_id: bookingId, id: passengerId } = promoted.rows[0];
+    changed.add(bookingId);
+    if (bookingId !== newBookingId) await enqueueBookingMail(client,"BERTH_PROMOTION",bookingId,[passengerId]);
   }
 
   // Fill each free RAC slot once, pairing lowest slot numbers with oldest waiting passengers.
@@ -57,25 +61,34 @@ async function promoteReservations(client, journeyId, newBookingId = null) {
     )
     UPDATE booking_passengers bp SET rac_slot = free_slots.slot, seat_assignment_status = 'RAC'
     FROM waiting JOIN free_slots USING (rank)
-    WHERE bp.id = waiting.id RETURNING bp.booking_id
+    WHERE bp.id = waiting.id RETURNING bp.booking_id,bp.id
   `, [journeyId, capacity]);
-  for (const row of admitted.rows) changed.add(row.booking_id);
+  for (const row of admitted.rows) {
+    changed.add(row.booking_id);
+    if (row.booking_id !== newBookingId) await enqueueBookingMail(client,"RAC_PROMOTION",row.booking_id,[row.id]);
+  }
   if (!changed.size) return;
+  await summarizeBookings(client,[...changed]);
+}
 
+async function summarizeBookings(client, bookingIds) {
   await client.query(`
     WITH summaries AS (
-      SELECT booking_id, CASE
-        WHEN bool_and(seat_assignment_status = 'CONFIRMED') THEN 'CONFIRMED'
-        WHEN bool_or(seat_assignment_status = 'CONFIRMED') THEN 'PARTIAL'
-        WHEN bool_or(seat_assignment_status = 'RAC') THEN 'RAC'
+      SELECT b.id AS booking_id, CASE
+        WHEN count(bp.id) = 0 THEN 'CANCELLED'
+        WHEN bool_or(bp.seat_assignment_status = 'HELD') THEN 'PENDING'
+        WHEN bool_and(bp.seat_assignment_status = 'CONFIRMED') THEN 'CONFIRMED'
+        WHEN bool_or(bp.seat_assignment_status = 'CONFIRMED') THEN 'PARTIAL'
+        WHEN bool_or(bp.seat_assignment_status = 'RAC') THEN 'RAC'
         ELSE 'WAITLISTED'
       END AS status
-      FROM booking_passengers WHERE booking_id = ANY($1::integer[])
-      GROUP BY booking_id
+      FROM bookings b LEFT JOIN booking_passengers bp ON bp.booking_id=b.id
+        AND bp.seat_assignment_status <> 'RELEASED'
+      WHERE b.id = ANY($1::integer[]) GROUP BY b.id
     )
     UPDATE bookings b SET booking_status = summaries.status
     FROM summaries WHERE b.id = summaries.booking_id
-  `, [[...changed]]);
+  `, [bookingIds]);
 }
 
-module.exports = { promoteReservations };
+module.exports = { promoteReservations, summarizeBookings };

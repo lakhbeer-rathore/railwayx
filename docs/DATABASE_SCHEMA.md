@@ -1,8 +1,10 @@
-# Database schema observed in Phase 1
+# Database schema and migrations
+
+- Migration 009 adds one `passenger_cancellations` ledger row per passenger. The composite foreign key ensures the passenger belongs to the booking. A check balances original share, fee and refund in integer paise. The same migration adds `booking_mail_outbox` with a unique event key, lease, due time, attempts and state.
+- Migration 008 adds `users.email_verified_at`, expands the mobile field, and creates separate tables for OTP challenges, single-use reset grants and revocable refresh sessions. Existing user rows and hashes are preserved. Verification timestamps start null.
+- Migration 007 adds `catalog_visible` to trains and stations. It enables a curated catalog without deleting routes, inventory or booking history.
 
 Migration 006 adds `trains.reference_number` for the exact source train-number string, cumulative `train_stations.distance_km`, a station-to-route lookup index and an import ledger. Historical rows coexist with the old null reference/distance fields. The historical catalog uses existing coaches, seats and journeys for the bounded simulation, so the booking tables and overlap constraint remain compatible.
-
-Phase 6 needs no schema migration. Tracking reads train_journeys, train_stations and stations. It derives stable synthetic coordinates from station IDs, and uses existing station positions, scheduled times and day offsets. Ticks never write journey statuses or event histories.
 
 Migration 005 adds per-journey rac_capacity, passenger preference fields and rac_slot. A partial unique index guards active RAC slots. Checks forbid a RAC or waitlisted passenger from holding a seat or hold deadline, and triggers enforce slot capacity. The GiST constraint continues to protect full berth allocations for HELD and CONFIRMED passengers.
 

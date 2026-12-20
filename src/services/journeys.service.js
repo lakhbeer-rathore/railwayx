@@ -1,6 +1,7 @@
 const pool = require("../db/db");
 const { HttpError } = require("../http");
 const { resolveSegment } = require("./segments.service");
+const { farePerPassengerPaise } = require("./fare");
 const visibleJourney = `SELECT j.train_id FROM train_journeys j JOIN trains t ON t.id=j.train_id
   WHERE j.id=$1 AND j.status='SCHEDULED' AND t.catalog_visible`;
 
@@ -56,7 +57,7 @@ async function getClassAvailability(journeyId, requestedSegment) {
   `, [journeyId, segment.from_sequence, segment.to_sequence]);
   if (!result) throw new HttpError(404, "Scheduled journey not found");
   const { classes, ...queue } = result;
-  return { segment, classes, queue };
+  return { segment, classes, queue, farePerPassengerPaise };
 }
 
 module.exports = { getJourneySeats, getClassAvailability };

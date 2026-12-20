@@ -1,5 +1,5 @@
 const { spawnSync } = require("node:child_process");
-const { mkdtemp, unlink } = require("node:fs/promises");
+const { mkdtemp, rmdir, unlink } = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { Client } = require("pg");
@@ -15,7 +15,9 @@ async function copyReservationDatabase() {
     await maintenance.query("SELECT pg_advisory_lock(180025)");
     const { rows } = await maintenance.query("SELECT datname FROM pg_database");
     const names = new Set(rows.map(row => row.datname));
-    if (!names.has(archiveSource)) throw new Error("Run the historical reference import before reservation setup");
+    if (!names.has(config.database) && !names.has(archiveSource)) {
+      throw new Error("Run the historical reference import before reservation setup");
+    }
     if (!names.has(config.database)) await maintenance.query('CREATE DATABASE "railwayx_reservation_dev"');
 
     const target = new Client(config);
@@ -33,6 +35,7 @@ async function copyReservationDatabase() {
       }
       if (!shape.reference) {
         if (shape.occupied) throw new Error("Reservation database contains an unrelated schema");
+        if (!names.has(archiveSource)) throw new Error("Run the historical reference import before reservation setup");
         const dir = await mkdtemp(path.join(os.tmpdir(), "railwayx-local-snapshot-"));
         const file = path.join(dir, "historical.dump");
         const env = { ...process.env, PGHOST: config.host, PGPORT: String(config.port),
@@ -47,6 +50,7 @@ async function copyReservationDatabase() {
             "--dbname", config.database, file]);
         } finally {
           await unlink(file).catch(error => { if (error.code !== "ENOENT") throw error; });
+          await rmdir(dir);
         }
       }
 

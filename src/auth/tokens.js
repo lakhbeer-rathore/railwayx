@@ -10,8 +10,8 @@ const expiresIn = integer("JWT_ACCESS_TTL_SECONDS", 900, 60, 3600);
 const issuer = "railwayx";
 const audience = "railwayx-api";
 
-function issueAccessToken(userId) {
-  return jwt.sign({}, secret, {
+function issueAccessToken(userId, sessionId) {
+  return jwt.sign({ sid: sessionId }, secret, {
     algorithm: "HS256", issuer, audience, subject: String(userId), expiresIn,
   });
 }

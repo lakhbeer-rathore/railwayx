@@ -2,6 +2,7 @@ const bookings = require("../services/bookings.service");
 const { HttpError, parseId } = require("../http");
 const { parseSegment } = require("../services/segments.service");
 const { berthTypes } = require("../services/berthAllocation.service");
+const { renderTicket, ticketFilename } = require("../tickets/pdf");
 
 function bookingId(req) {
   const id = parseId(req.params.id);
@@ -10,7 +11,7 @@ function bookingId(req) {
 }
 
 function readText(value, maxLength) {
-  if (typeof value !== "string" || value.includes("\u0000")) return null;
+  if (typeof value !== "string" || /\p{Cc}/u.test(value)) return null;
   const text = value.trim();
   return text && [...text].length <= maxLength ? text : null;
 }
@@ -18,8 +19,8 @@ function readText(value, maxLength) {
 async function createBooking(req, res) {
   const { journeyId, passengers, from, to, allowWaitlist = false, allocation } = req.body ?? {};
   if (!Number.isInteger(journeyId) || !parseId(journeyId) ||
-      !Array.isArray(passengers) || passengers.length < 1 || passengers.length > 20) {
-    throw new HttpError(400, "Positive journeyId and 1–20 passengers are required");
+      !Array.isArray(passengers) || passengers.length < 1 || passengers.length > 6) {
+    throw new HttpError(400, "Positive journeyId and 1–6 passengers are required");
   }
   if (typeof allowWaitlist !== "boolean") throw new HttpError(400, "allowWaitlist must be a boolean");
   if (allocation !== undefined && (!allocation || typeof allocation !== "object" ||
@@ -71,6 +72,25 @@ async function cancelBooking(req, res) {
   return res.json({ success: true, message: "Booking cancelled successfully", booking });
 }
 
+async function cancelPassengers(req, res) {
+  const { passengerIds } = req.body ?? {};
+  if (!Array.isArray(passengerIds) || !passengerIds.length || passengerIds.length > 100 ||
+      passengerIds.some(id => !Number.isInteger(id) || !parseId(id)) ||
+      new Set(passengerIds).size !== passengerIds.length) {
+    throw new HttpError(400,"Provide distinct passenger IDs","INVALID_PASSENGER_SELECTION");
+  }
+  const data = await bookings.cancelBooking(bookingId(req),req.user.id,passengerIds);
+  return res.json({ success:true,message:"Passenger cancellation recorded",data });
+}
+
+async function ticket(req, res) {
+  const booking = await bookings.getBookingById(bookingId(req),req.user.id);
+  if (!booking) throw new HttpError(404,"Booking not found");
+  if (booking.booking_status === "PENDING") throw new HttpError(409,"Confirm the hold before downloading a ticket","TICKET_PENDING");
+  const pdf = await renderTicket(booking);
+  return res.attachment(ticketFilename(booking.pnr)).type("application/pdf").send(pdf);
+}
+
 async function confirmBooking(req, res) {
   const data = await bookings.confirmBooking(bookingId(req), req.user.id);
   return res.json({ success: true, message: "Booking confirmed successfully", data });
@@ -88,4 +108,4 @@ async function listBookings(req, res) {
   return res.json({ success: true, data, nextBeforeId });
 }
 
-module.exports = { createBooking, getBookingById, getBookingByPNR, cancelBooking, confirmBooking, listBookings };
+module.exports = { createBooking, getBookingById, getBookingByPNR, cancelBooking, cancelPassengers, confirmBooking, listBookings, ticket };

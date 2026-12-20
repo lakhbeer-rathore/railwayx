@@ -96,6 +96,7 @@ function redisCases(targetUrl) {
     command = require("../src/redis/client").redisCommand;
     ({ expireHolds } = require("../src/services/holds.service"));
     const { issueAccessToken } = require("../src/auth/tokens");
+    const { createSession } = require("../src/auth/sessions");
     const { seed } = require("../db/seed");
     const db = await pool.connect();
     try {
@@ -103,8 +104,8 @@ function redisCases(targetUrl) {
       const options = { password: randomBytes(24).toString("hex") };
       fixture = await seed(db, options);
       secondUser = await seed(db, options);
-      ownerToken = issueAccessToken(fixture.userId);
-      secondToken = issueAccessToken(secondUser.userId);
+      ownerToken = issueAccessToken(fixture.userId,(await createSession(db,fixture.userId)).id);
+      secondToken = issueAccessToken(secondUser.userId,(await createSession(db,secondUser.userId)).id);
     } finally {
       db.release();
     }

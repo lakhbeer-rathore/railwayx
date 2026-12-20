@@ -1,8 +1,7 @@
 import axios from 'axios';
 
 const env = import.meta.env ?? process.env;
-export const socketOrigin = env.VITE_SOCKET_ORIGIN || undefined;
-const api = axios.create({ baseURL: env.VITE_API_BASE_URL || '/api', timeout: 10000 });
+const api = axios.create({ baseURL: env.VITE_API_BASE_URL || '/api', timeout: 30000, withCredentials: true });
 
 api.interceptors.response.use(response => response.data, error => {
   if (axios.isCancel(error)) return Promise.reject(error);
@@ -23,12 +22,12 @@ api.interceptors.response.use(response => response.data, error => {
 });
 
 function config({ token, ...options } = {}) {
-  return { ...options, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) };
+  return { ...options, ...(token ? { headers: { ...options.headers, Authorization: `Bearer ${token}` } } : {}) };
 }
 
 export const get = (path, options) => api.get(path, config(options));
 export const post = (path, body, options) => api.post(path, body, config(options));
-export const patch = (path, options) => api.patch(path, undefined, config(options));
+export const patch = (path, options, body) => api.patch(path, body, config(options));
 
 export async function listStations(signal) {
   const stations = [];

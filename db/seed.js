@@ -13,8 +13,8 @@ async function seed(client, { password } = {}) {
 
   await client.query("BEGIN");
   try {
-    const [userId] = await ids(`INSERT INTO users (name, email, password_hash, login_enabled)
-      VALUES ('Synthetic Rider', $1, $2, $3) RETURNING id`, [email, passwordHash, Boolean(password)]);
+    const [userId] = await ids(`INSERT INTO users (name, email, password_hash, login_enabled, email_verified_at)
+      VALUES ('Synthetic Rider', $1, $2, $3, CASE WHEN $3 THEN now() END) RETURNING id`, [email, passwordHash, Boolean(password)]);
     const [source, middle, destination] = await ids(`INSERT INTO stations (code, name, city, state)
       VALUES ($1, 'Synthetic Origin', 'Example City', 'Example State'),
              ($2, 'Synthetic Junction', 'Example City', 'Example State'),

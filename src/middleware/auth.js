@@ -1,5 +1,6 @@
 const { HttpError, parseId } = require("../http");
 const { verifyAccessToken } = require("../auth/tokens");
+const { validUuid } = require("../auth/sessions");
 const { getActiveProfile } = require("../services/auth.service");
 
 function unauthorized(res) {
@@ -20,8 +21,8 @@ async function authenticate(req, res, next) {
   }
 
   const id = typeof claims.sub === "string" && parseId(claims.sub);
-  if (!id || !Number.isInteger(claims.exp)) throw unauthorized(res);
-  req.user = await getActiveProfile(id);
+  if (!id || !Number.isInteger(claims.exp) || !validUuid(claims.sid)) throw unauthorized(res);
+  req.user = await getActiveProfile(id, claims.sid);
   if (!req.user) throw unauthorized(res);
   next();
 }

@@ -1,32 +1,25 @@
 require("dotenv").config({ quiet: true });
 
+const config = require("./src/config/runtime");
 const app = require("./src/app");
 const { createServer } = require("node:http");
 const pool = require("./src/db/db");
 const { startExpiryWorker } = require("./src/services/holds.service");
+const { startMailWorker } = require("./src/mail/outbox");
 const { startRedis, stopRedis } = require("./src/redis/client");
-const { attachTracking } = require("./src/tracking/socket");
 const { logger, safeErrorCode } = require("./src/observability/logger");
 const { checkPostgres } = require("./src/observability/health");
-const config = require("./src/config/runtime");
-const { requestTracing } = require("./src/middleware/requestTracing");
 
-function startServer({ port = config.port, host, trackingOptions } = {}) {
+function startServer({ port = config.port, host } = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid HTTP listen port");
   let stopExpiry;
+  let stopMail;
   let closing;
   const server = createServer({
     requestTimeout: config.httpRequestTimeoutMs,
     headersTimeout: Math.min(config.httpRequestTimeoutMs, 10000),
     connectionsCheckingInterval: 1000,
   }, app);
-  const { io, tracker } = attachTracking(server, trackingOptions);
-  // Socket.IO intercepts transport HTTP before Express, so trace at the HTTP boundary.
-  server.prependListener("request", (req, res) => {
-    if (req.url.startsWith("/socket.io/")) req.logRouteBase = "/socket.io";
-    requestTracing(req, res, () => {});
-  });
-  app.locals.tracker = tracker;
   app.locals.shuttingDown = false;
   server.listen(port, host, () => {
     if (closing) return;
@@ -34,7 +27,7 @@ function startServer({ port = config.port, host, trackingOptions } = {}) {
     startRedis();
     void checkPostgres();
     stopExpiry = startExpiryWorker();
-    tracker.start();
+    stopMail = startMailWorker();
   });
 
   function shutdown() {
@@ -52,8 +45,11 @@ function startServer({ port = config.port, host, trackingOptions } = {}) {
       });
       async function drain() {
         try {
-          // Socket.IO closes its transports and drains the attached HTTP server.
-          await Promise.all([tracker.stop(), stopExpiry?.(), io.close()]);
+          const closed = new Promise((resolve,reject) => server.close(error => {
+            if (error && error.code !== "ERR_SERVER_NOT_RUNNING") reject(error);
+            else resolve();
+          }));
+          await Promise.all([stopExpiry?.(), stopMail?.(), closed]);
         } finally {
           stopRedis();
           await pool.end();
@@ -65,7 +61,7 @@ function startServer({ port = config.port, host, trackingOptions } = {}) {
     return closing;
   }
 
-  return { server, shutdown, tracker };
+  return { server, shutdown };
 }
 
 if (require.main === module) {

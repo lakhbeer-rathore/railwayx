@@ -46,7 +46,7 @@ function reject(res, retryMs) {
 
 function rateLimit(bucket) {
   const limit = config.limits[bucket];
-  const authRoute = bucket === "register" || bucket === "login";
+  const authRoute = ["register", "login", "otp", "refresh"].includes(bucket);
   return async (req, res, next) => {
     const identity = bucket === "booking"
       ? String(req.user.id)

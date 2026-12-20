@@ -24,7 +24,6 @@ async function main() {
     RATE_LIMIT_SEARCH: "120",
     RATE_LIMIT_AVAILABILITY: "120",
     RATE_LIMIT_BOOKING: "30",
-    TRACKING_MODE: "timetable",
     SEAT_EXPIRY_SWEEP_MS: "300000",
   });
 
@@ -49,11 +48,12 @@ async function main() {
   const { issueAccessToken } = require("../src/auth/tokens");
   const { redisCommand } = require("../src/redis/client");
   const pool = require("../src/db/db");
+  const { createSession } = require("../src/auth/sessions");
   const metrics = require("../src/observability/metrics");
   const { server, shutdown } = startServer({ port: 0, host: "127.0.0.1" });
   try {
     await once(server, "listening");
-    const token = issueAccessToken(fixture.userId);
+    const token = issueAccessToken(fixture.userId,(await createSession(pool,fixture.userId)).id);
     const base = `http://127.0.0.1:${server.address().port}/api`;
     for (let i = 0; i < 100 && await redisCommand(client => client.ping()) !== "PONG"; i++) await delay(50);
     assert.equal(await redisCommand(client => client.ping()), "PONG");
