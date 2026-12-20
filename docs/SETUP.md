@@ -1,5 +1,58 @@
 # RailwayX setup
 
+## Portfolio demonstration
+
+Use this setup when you want a recognizable catalog in the React app. RailwayX uses real station names and codes as reference data. Train numbers, routes, schedules, fares, availability and simulated tracking are made for this local demonstration. Use official sources for actual railway information. [Indian Railways station directory](https://indianrailways.gov.in/station_name.pdf)
+
+For a fresh clone, copy `.env.example` to `.env` if it does not yet exist. Configure local PostgreSQL credentials and a 64-character hexadecimal `JWT_SECRET`. Set `DB_NAME=railwayx_portfolio_dev`, `HTTP_ALLOWED_ORIGINS=http://127.0.0.1:5173` and `TRACKING_ALLOWED_ORIGINS=http://127.0.0.1:5173`. For accelerated tracking, set `TRACKING_DEMO_ENABLED=true`, `TRACKING_MODE=demo`, `TRACKING_TIME_SCALE=60` and `TRACKING_DEMO_LEAD_SECONDS=3`. The existing local workspace has these settings in its ignored environment file.
+
+Run once or use the setup built into API startup. PostgreSQL needs to allow the configured role to create the database, or a local administrator can provision it first.
+
+```powershell
+npm.cmd ci
+npm.cmd run portfolio:setup
+npm.cmd run portfolio:api
+```
+
+Run the web app in a second terminal:
+
+```powershell
+npm.cmd --prefix frontend ci
+npm.cmd run portfolio:web
+```
+
+Use [RailwayX](http://127.0.0.1:5173/) and register a synthetic account. If an older RailwayX backend is running on port 3000, stop it with Ctrl+C in its terminal before starting the portfolio API. The port 5173 frontend may keep running and reconnect to the restarted API. The backend's [readiness endpoint](http://127.0.0.1:3000/api/ready) reports PostgreSQL and Redis status.
+
+`portfolio:setup` targets only the loopback PostgreSQL database `railwayx_portfolio_dev`, applies migrations 001–005 and loads 14 stations, 8 trains, 24 coaches and 368 berths. The database uses the existing Sleeper (`SL`), 3AC (`3A`) and 2AC (`2A`) class codes. Each run has two RAC slots and falls back to the existing waiting-list policy when filled. The seed uses stable natural keys and an advisory transaction lock. On a later date it adds missing journeys without changing existing ones or booking history. The generic `dev` command and the automated tests use their own separate fixtures.
+
+The startup log prints the first and last usable **origin dates**. The window covers today through the following 29 days in India Standard Time. The first run on 20 December 2026 seeded dates through 18 January 2027. Choose any printed date with any route below.
+
+| Search from | Search to | Demo service |
+| --- | --- | --- |
+| synthetic example (`synthetic example`) | synthetic example (`synthetic example`) | 90101 via Dewas and Ujjain |
+| synthetic example (`synthetic example`) | synthetic example (`synthetic example`) | 90102 via Ujjain and Dewas |
+| synthetic example (`synthetic example`) | Nagpur Junction (`NGP`) | 90103 via Itarsi, arriving the next day |
+| Nagpur Junction (`NGP`) | synthetic example (`synthetic example`) | 90104 via Itarsi |
+| Mumbai Central (`MMCT`) | Ahmedabad Junction (`ADI`) | 90105 via Surat and Vadodara |
+| Ahmedabad Junction (`ADI`) | Mumbai Central (`MMCT`) | 90106 via Vadodara and Surat |
+| New Delhi (`synthetic example`) | Agra Cantt (`AGC`) | 90107 via Mathura |
+| New Delhi (`synthetic example`) | Kota Junction (`KOTA`) | 90108 via Mathura |
+
+Try `[local reference example omitted]` → `[local reference example omitted]` for a shorter segment of 90101. To see the queue, book all six 2AC berths for one journey and the same segment, then make three queue-enabled requests. The first two can enter RAC and the third can waitlist. Cancel the initial booking and refresh the queued bookings to see promotion. From a search result, choose **Track**, then **Subscribe**. Demo mode advances from the API process's startup clock. Restart the API to replay a journey that has already finished.
+
+In pgAdmin, open the Query Tool under **Databases → railwayx_portfolio_dev**. These read-only queries identify the connection and scheduled dates:
+
+```sql
+SELECT current_database();
+SELECT code, name FROM stations ORDER BY name;
+SELECT t.train_number, j.journey_date, j.id AS journey_id
+FROM train_journeys j JOIN trains t ON t.id = j.train_id
+WHERE t.train_number = 90101 AND j.status = 'SCHEDULED'
+ORDER BY j.journey_date;
+```
+
+Development Redis uses `redis://127.0.0.1:6380/0` with namespace `railwayx:portfolio` when configured. After a reboot, restart the optional portable Redis process using the next section. PostgreSQL and bookings remain available while Redis is down.
+
 ## Optional local Redis
 
 Use a supported Redis instance or a dedicated loopback development process. On this Windows workstation, the Phase 5 checks used the community Redis 8.12.2 x64 Cygwin portable ZIP, without the service installer. Download the ZIP, verify its SHA-256 against the release metadata and extract it into a user-owned directory. [Portable Windows release](https://github.com/redis-windows/redis-windows/releases/tag/8.12.2)

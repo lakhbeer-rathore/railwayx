@@ -4,6 +4,9 @@
   "description": "",
   "main": "test.js",
   "scripts": {
+    "portfolio:setup": "node db/setup.js portfolio",
+    "portfolio:api": "npm run portfolio:setup && node --require ./db/portfolio-env.js server.js",
+    "portfolio:web": "npm --prefix frontend run dev",
     "test": "node --test --test-concurrency=1 \"test/*.integration.test.js\"",
     "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=\"src/**/*.js\" --test-coverage-include=server.js \"test/*.integration.test.js\"",
     "benchmark": "node test/benchmark.js"

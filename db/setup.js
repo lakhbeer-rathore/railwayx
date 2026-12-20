@@ -2,11 +2,13 @@ const { createHash } = require("node:crypto");
 const { readFile, readdir } = require("node:fs/promises");
 const path = require("node:path");
 const { Client } = require("pg");
+const portfolioDatabase = "railwayx_portfolio_dev";
 require("dotenv").config({ quiet: true });
 
 function isolatedConfig(mode) {
   const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, TEST_DB_NAME } = process.env;
-  const database = mode === "test" ? TEST_DB_NAME || "railwayx_test" : DB_NAME;
+  const database = mode === "portfolio" ? portfolioDatabase
+    : mode === "test" ? TEST_DB_NAME || "railwayx_test" : DB_NAME;
   const suffix = mode === "test" ? "_test" : "_dev";
 
   if (!["localhost", "127.0.0.1", "::1"].includes(DB_HOST) ||
@@ -66,12 +68,13 @@ function composeConfig(mode) {
   return { host: DB_HOST, port: 5432, user: DB_USER, password: DB_PASSWORD, database: DB_NAME };
 }
 
-async function prepareDatabase(config, seedData) {
+async function prepareDatabase(config, mode) {
   const client = new Client(config);
   try {
     await client.connect();
     await migrate(client, config.database);
-    if (seedData) console.log(await require("./seed").seed(client));
+    if (mode === "portfolio") console.log(await require("./seed-portfolio").seedPortfolio(client));
+    if (mode === "dev" || mode === "compose-seed") console.log(await require("./seed").seed(client));
     console.log(`Ready: ${config.database}`);
   } finally {
     await client.end();
@@ -80,10 +83,13 @@ async function prepareDatabase(config, seedData) {
 
 async function setup(mode) {
   if (mode === "compose-migrate" || mode === "compose-seed") {
-    return prepareDatabase(composeConfig(mode), mode === "compose-seed");
+    return prepareDatabase(composeConfig(mode), mode);
   }
 
   const config = isolatedConfig(mode);
+  if (mode === "dev" && config.database === portfolioDatabase) {
+    throw new Error("Use npm run portfolio:setup for the portfolio database");
+  }
   const maintenance = new Client({ ...config, database: "postgres" });
   try {
     await maintenance.connect();
@@ -100,13 +106,13 @@ async function setup(mode) {
     await maintenance.end();
   }
 
-  await prepareDatabase(config, mode === "dev");
+  await prepareDatabase(config, mode);
 }
 
 if (require.main === module) {
   const mode = process.argv[2];
-  if (!["dev", "test", "compose-migrate", "compose-seed"].includes(mode)) {
-    throw new Error("Expected dev, test, compose-migrate or compose-seed");
+  if (!["dev", "test", "portfolio", "compose-migrate", "compose-seed"].includes(mode)) {
+    throw new Error("Expected dev, test, portfolio, compose-migrate or compose-seed");
   }
   setup(mode).catch(error => {
     console.error(error.message);

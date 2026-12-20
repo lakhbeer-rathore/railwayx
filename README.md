@@ -22,32 +22,23 @@ The booking service locks the journey and writes the booking and passengers in o
 
 PostgreSQL is authoritative for users, inventory, ownership and queues. Redis caches schedule search with a TTL. Availability reads current PostgreSQL allocations. JWT middleware verifies the token and reloads the active account before accessing owner-scoped data. See the [architecture diagrams](docs/DIAGRAMS.md), [database schema](docs/DATABASE_SCHEMA.md) and [reservation decisions](docs/DECISIONS.md).
 
-## Run locally
+## Run the portfolio demo locally
 
-You need Node.js 24 and PostgreSQL 18. Redis is optional for local use and required for the full integration run. In PowerShell:
+Use Node.js 24, PostgreSQL 18 and a configured ignored `.env`. The demo uses `railwayx_portfolio_dev`. The startup command applies migrations and fills a rolling 30-day window in India Standard Time.
 
 ```powershell
 npm.cmd ci
-Copy-Item .env.example .env
+npm.cmd run portfolio:api
 ```
 
-Edit the ignored `.env` with local PostgreSQL credentials, a dedicated `DB_NAME` ending in `_dev`, and a random 32-byte `JWT_SECRET` encoded as 64 hex characters. Run:
-
-```powershell
-node db/setup.js dev
-node server.js
-```
-
-The dev setup applies versioned migrations and adds a synthetic fixture. Save its station codes, dates and journey IDs. The example rider is disabled, so register a fresh synthetic account for the demo. Open [Swagger UI](http://localhost:3000/docs/) or [readiness](http://localhost:3000/api/ready). Use the [setup guide](docs/SETUP.md) for test and Redis configuration.
-
-When using the React frontend, set `HTTP_ALLOWED_ORIGINS` and `TRACKING_ALLOWED_ORIGINS` to `http://127.0.0.1:5173` in the backend process. Run the frontend independently in a second terminal:
+In a second PowerShell terminal:
 
 ```powershell
 npm.cmd --prefix frontend ci
-npm.cmd --prefix frontend run dev
+npm.cmd run portfolio:web
 ```
 
-Open [RailwayX](http://127.0.0.1:5173/). Search using the fixture's station codes and origin date. The frontend includes reservation and queue workflows, PNR lookup and simulated tracking. [Local setup](docs/SETUP.md)
+Open [RailwayX](http://127.0.0.1:5173/) and try [local reference example omitted] (`[local reference example omitted]`) → [local reference example omitted] (`[local reference example omitted]`) using a date from the startup output. Register a local account to book. The station names and codes are recognizable, while services, schedules, fares, availability and tracking are demonstration data. [Setup and example routes](docs/SETUP.md#portfolio-demonstration)
 
 ### Run with Docker
 

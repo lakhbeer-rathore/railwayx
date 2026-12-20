@@ -1,5 +1,10 @@
 # Decisions
 
+## Portfolio demonstration data
+
+- Use a hardcoded loopback development target and reuse the versioned setup runner. Keep the recognizable portfolio catalog separate from synthetic QA fixtures.
+- Insert by existing unique keys under a seed-specific advisory transaction lock. Preserve earlier journeys and all booking history as the 30-day IST window advances.
+
 ## Phase 11 frontend
 
 - Keep the React package independent of Express. Use a Vite HTTP and WebSocket proxy locally and exact backend browser-origin allowlists. Keep the backend Docker image and CI checks, with a separate frontend build job.

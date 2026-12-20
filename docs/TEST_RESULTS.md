@@ -1,5 +1,11 @@
 # Test results
 
+## Portfolio demonstration
+
+- `npm run portfolio:setup` applied migrations 001–005 and produced a 30-day window from 2026-12-20 through 2027-01-18 (IST). It inserted 240 journeys on the first run and zero on the immediate second run. The portable development Redis listener returned PONG on port 6380.
+- Chromium verified registration, sign-in, station-backed search, two-passenger selection, holds, confirmation, history, PNR, cancellation, berth release and simulated tracking. A further reseed during the browser run added zero journeys and preserved the confirmed booking and PNR. The final browser run had no unexpected console errors.
+- On a new dedicated regression database, `npm test` passed 71/71. The frontend passed 3/3 unit tests and 1/1 Vite-to-backend integration test using separate synthetic fixtures and test Redis.
+
 ## Phase 11 frontend milestone
 
 - `npm --prefix frontend run build` and `npm --prefix frontend test` passed with three unit cases. The separate Vite proxy integration test passed against isolated PostgreSQL and live Redis, including authentication, expired JWT rejection, ownership, multi-passenger booking, cancellation, seat release, RAC and waiting-list promotion, and live simulated Socket.IO updates.
