@@ -5,6 +5,9 @@ node_modules/
 !.env.docker.example
 .npmrc
 coverage/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
 *.log
 *.dump
 *.backup

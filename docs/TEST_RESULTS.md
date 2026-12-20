@@ -1,5 +1,9 @@
 # Test results
 
+## Phase 11 frontend milestone
+
+- `npm --prefix frontend run build` and `npm --prefix frontend test` passed with three unit cases. The separate Vite proxy integration test passed against isolated PostgreSQL and live Redis, including authentication, expired JWT rejection, ownership, multi-passenger booking, cancellation, seat release, RAC and waiting-list promotion, and live simulated Socket.IO updates.
+
 ## Release preparation
 
 - Applied migrations 001–005 on the fresh isolated `railwayx_release_test` database. The live Redis coverage run passed 71 tests, failed 0 and skipped 0. Coverage measured 95.96% lines, 90.35% branches and 92.27% functions. The current `npm audit` reported zero vulnerabilities.
