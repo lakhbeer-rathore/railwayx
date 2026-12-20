@@ -27,7 +27,7 @@ async function searchTrains(from, to, date) {
     JOIN train_stations ts ON ts.train_id = t.id
     JOIN stations s_to ON s_to.id = ts.station_id
     JOIN train_journeys j ON j.train_id = t.id
-    WHERE s_from.code = $1
+    WHERE t.catalog_visible AND s_from.code = $1
       AND s_to.code = $2
       AND fs.sequence < ts.sequence
       AND j.journey_date = $3
@@ -57,7 +57,7 @@ async function searchTimetable(from, to, date, boardingDate, includeReference) {
     JOIN trains t ON t.id = fs.train_id
     LEFT JOIN train_journeys j ON j.train_id = t.id AND j.status = 'SCHEDULED'
       AND j.journey_date = $3::date - CASE WHEN $4 THEN coalesce(fs.departure_day, 0) ELSE 0 END
-    WHERE start_station.code = $1 AND end_station.code = $2
+    WHERE t.catalog_visible AND start_station.code = $1 AND end_station.code = $2
       AND (j.id IS NOT NULL OR ($5 AND t.reference_number IS NOT NULL))
     ORDER BY (j.id IS NULL), fs.departure_time NULLS LAST, t.train_number
   `, [from, to, date, boardingDate, includeReference]);

@@ -5,7 +5,10 @@
   "main": "test.js",
   "scripts": {
     "portfolio:setup": "node db/setup.js portfolio",
-    "portfolio:api": "node db/setup.js local && node --require ./db/portfolio-env.js server.js",
+    "portfolio:api": "node --require ./db/portfolio-env.js server.js",
+    "reservation:setup": "node db/reservation-copy.js && node db/setup.js reservation",
+    "reservation:migrate": "node db/setup.js reservation",
+    "reservation:demo": "node db/setup.js reservation-demo",
     "reference:import": "node db/setup.js reference",
     "test:reference": "node --test test/reference-import.isolated.js",
     "portfolio:web": "npm --prefix frontend run dev",

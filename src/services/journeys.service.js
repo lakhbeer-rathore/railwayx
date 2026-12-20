@@ -1,9 +1,11 @@
 const pool = require("../db/db");
 const { HttpError } = require("../http");
 const { resolveSegment } = require("./segments.service");
+const visibleJourney = `SELECT j.train_id FROM train_journeys j JOIN trains t ON t.id=j.train_id
+  WHERE j.id=$1 AND j.status='SCHEDULED' AND t.catalog_visible`;
 
 async function getJourneySeats(journeyId, coachId, coachClass, requestedSegment) {
-  const journey = await pool.query("SELECT train_id FROM train_journeys WHERE id = $1 AND status = 'SCHEDULED'", [journeyId]);
+  const journey = await pool.query(visibleJourney, [journeyId]);
   if (!journey.rowCount) throw new HttpError(404, "Scheduled journey not found");
   const segment = await resolveSegment(pool, journey.rows[0].train_id, requestedSegment);
   const result = await pool.query(`
@@ -29,7 +31,7 @@ async function getJourneySeats(journeyId, coachId, coachClass, requestedSegment)
 }
 
 async function getClassAvailability(journeyId, requestedSegment) {
-  const journey = await pool.query("SELECT train_id FROM train_journeys WHERE id = $1 AND status = 'SCHEDULED'", [journeyId]);
+  const journey = await pool.query(visibleJourney, [journeyId]);
   if (!journey.rowCount) throw new HttpError(404, "Scheduled journey not found");
   const segment = await resolveSegment(pool, journey.rows[0].train_id, requestedSegment);
   const { rows: [result] } = await pool.query(`

@@ -12,11 +12,11 @@ function templates() {
     [prefixes[coachClass] + (index + 1), coachClass, coachClass === "SL" ? "SLEEPER" : "AC", Number(capacity)]));
 }
 
-async function provisionReference(client) {
-  const numbers = [...new Set((process.env.REFERENCE_BOOKABLE_TRAINS ?? defaultTrains)
+async function provisionReference(client, selectedNumbers) {
+  const numbers = [...new Set(selectedNumbers || (process.env.REFERENCE_BOOKABLE_TRAINS ?? defaultTrains)
     .split(",").map(number => number.trim()).filter(Boolean))];
-  if (numbers.length > 40 || numbers.some(number => !/^\d{1,8}$/.test(number))) {
-    throw new Error("REFERENCE_BOOKABLE_TRAINS must contain up to 40 comma-separated source train numbers");
+  if (numbers.length > (selectedNumbers ? 60 : 40) || numbers.some(number => !/^\d{1,8}$/.test(number))) {
+    throw new Error("Invalid historical train selection");
   }
   await client.query("BEGIN");
   try {

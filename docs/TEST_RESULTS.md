@@ -1,5 +1,10 @@
 # Test results
 
+## Phase 13 persistence and catalog
+
+- `npm.cmd run reservation:setup` created the dedicated PostgreSQL snapshot and applied migration 007. The second run recognized the existing snapshot. SQL verified six accounts, four preserved bookings, 50 visible trains, 338 visible stations, three classes for every selected train and 1,500 dated journeys in the current IST window.
+- `npm.cmd run reservation:demo` added 1,152 missing journeys, then zero on repeat. No pre-existing database was a write target.
+
 ## Phase 12 historical reservations
 
 - Imported 10,164 historical trains, 8,127 stations and 177,542 ordered stops into `railwayx_realdata_dev`. Repeat import reused the committed checksum with no catalog writes. Concurrent provisioning of a leading-zero test route produced exactly 30 journeys and one coach/berth set.

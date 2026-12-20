@@ -4,11 +4,13 @@ const path = require("node:path");
 const { Client } = require("pg");
 const portfolioDatabase = "railwayx_portfolio_dev";
 const realdataDatabase = "railwayx_realdata_dev";
-const { parsed: localSettings } = require("dotenv").config({ quiet: true });
+const reservationDatabase = "railwayx_reservation_dev";
+require("dotenv").config({ quiet: true });
 
 function isolatedConfig(mode) {
   const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, TEST_DB_NAME } = process.env;
   const database = ["reference", "reference-calendar"].includes(mode) ? realdataDatabase
+    : mode.startsWith("reservation") ? reservationDatabase
     : mode === "portfolio" ? portfolioDatabase : mode === "test" ? TEST_DB_NAME || "railwayx_test" : DB_NAME;
   const suffix = mode === "test" ? "_test" : "_dev";
 
@@ -89,6 +91,7 @@ async function prepareDatabase(config, mode) {
       console.log(await require("./reference-inventory").provisionReference(client));
     }
     if (mode === "portfolio") console.log(await require("./seed-portfolio").seedPortfolio(client));
+    if (mode === "reservation-demo") console.log(await require("./curated-reservations").curate(client));
     if (mode === "dev" || mode === "compose-seed") console.log(await require("./seed").seed(client));
     console.log(`Ready: ${config.database}`);
   } finally {
@@ -97,13 +100,12 @@ async function prepareDatabase(config, mode) {
 }
 
 async function setup(mode) {
-  if (mode === "local") mode = localDemoMode();
   if (mode === "compose-migrate" || mode === "compose-seed") {
     return prepareDatabase(composeConfig(mode), mode);
   }
 
   const config = isolatedConfig(mode);
-  if (mode === "dev" && [portfolioDatabase, realdataDatabase].includes(config.database)) {
+  if (mode === "dev" && [portfolioDatabase, realdataDatabase, reservationDatabase].includes(config.database)) {
     throw new Error("Use the dedicated portfolio or reference setup for this database");
   }
   const maintenance = new Client({ ...config, database: "postgres" });
@@ -125,13 +127,9 @@ async function setup(mode) {
   await prepareDatabase(config, mode);
 }
 
-function localDemoMode() {
-  return (localSettings?.DB_NAME ?? process.env.DB_NAME) === realdataDatabase ? "reference-calendar" : "portfolio";
-}
-
 if (require.main === module) {
   const mode = process.argv[2];
-  if (!["dev", "test", "portfolio", "reference", "reference-calendar", "local", "compose-migrate", "compose-seed"].includes(mode)) {
+  if (!["dev", "test", "portfolio", "reference", "reference-calendar", "reservation", "reservation-demo", "compose-migrate", "compose-seed"].includes(mode)) {
     throw new Error("Unknown database setup mode");
   }
   setup(mode).catch(error => {
@@ -140,4 +138,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { isolatedConfig, localDemoMode };
+module.exports = { isolatedConfig };

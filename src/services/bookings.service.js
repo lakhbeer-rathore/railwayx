@@ -45,8 +45,8 @@ async function createBooking({ userId, journeyId, passengers, requestedSegment, 
   try {
     return await inTransaction(async client => {
       const journey = await client.query(`
-        SELECT train_id FROM train_journeys
-        WHERE id = $1 AND status = 'SCHEDULED' FOR UPDATE
+        SELECT j.train_id FROM train_journeys j JOIN trains t ON t.id=j.train_id
+        WHERE j.id = $1 AND j.status = 'SCHEDULED' AND t.catalog_visible FOR UPDATE OF j
       `, [journeyId]);
       if (!journey.rowCount) throw new HttpError(404, "Scheduled journey not found");
       const segment = await resolveSegment(client, journey.rows[0].train_id, requestedSegment);
