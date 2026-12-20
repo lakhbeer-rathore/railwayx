@@ -1,10 +1,19 @@
 # Decisions
 
+## Phase 13
+
+- Copy the verified historical PostgreSQL database to a new dedicated target. Preserve compatible account hashes and report conflicts by count. Reserve migration and seeding for explicit commands.
+- Retain full imported routes on disk and expose the curated catalog through visibility flags.
+- Use persistent per-email OTP limits, revocable refresh sessions and no persistent browser JWT storage.
+- Serialize cancellations with existing journey locks. Keep the original fare and record exact paise in a separate cancellation ledger.
+- Use a PostgreSQL transactional outbox for reservation mail. Password and signup codes are delivered separately without adding plaintext codes to the outbox.
+- Retire movement simulation and keep ordered historical stop times in a public route endpoint.
+
 ## Phase 12 reference and automatic reservation
 
 - Keep historical CSV data out of Git. Stage and audit the import under a fingerprinted transaction, and provision simulated inventory only for an allowlist.
 - Keep the existing manual path and transaction boundaries. Automatic allocation ranks a bounded candidate set under the journey lock and falls back to the existing shared queue only with consent.
-- Keep the original origin-date search request and cache behavior. The expanded historical and boarding-date query reads PostgreSQL directly. Tracking providers separate the clock projection from the Socket.IO transport.
+- Keep the original origin-date search request and cache behavior. The expanded historical and boarding-date query reads PostgreSQL directly.
 
 ## Portfolio demonstration data
 
@@ -13,9 +22,8 @@
 
 ## Phase 11 frontend
 
-- Keep the React package independent of Express. Use a Vite HTTP and WebSocket proxy locally and exact backend browser-origin allowlists. Keep the backend Docker image and CI checks, with a separate frontend build job.
+- Keep the React package independent of Express. Use a Vite HTTP proxy locally and exact backend browser-origin allowlists. Keep the backend Docker image and CI checks, with a separate frontend build job.
 - Keep authorization and seat integrity on the API. Session storage contains the expiring browser bearer token. Registration, booking, confirmation and cancellation use existing request shapes and transitions.
-- Read timeline and arrival estimates from tracking REST, then subscribe to one journey. The client removes listeners and disconnects on route changes or unsubscribe.
 
 ## Release consolidation
 
@@ -42,15 +50,9 @@
 
 - Generate a server UUID for every Express request. Log only method, route template, status, duration and correlation ID, plus sanitized event metadata. Pino removes known sensitive fields as a second layer.
 - Liveness has no dependency check. Readiness requires PostgreSQL and reports optional Redis failure as degraded HTTP 200. Bounded shared probes avoid unbounded queueing and discard stalled PostgreSQL connections.
-- HTTP and Socket.IO browser origins use exact allowlists plus same-origin. HTTP trusts no proxy by default. Explicit proxy addresses/CIDRs can supply client IP only when the configured proxy overwrites the forwarding headers. Public sockets are still read-only.
+- HTTP browser origins use exact allowlists plus same-origin. HTTP trusts no proxy by default. Explicit proxy addresses/CIDRs can supply client IP only when the configured proxy overwrites the forwarding headers. Public sockets are still read-only.
 - Metrics have fixed process-level counters and a separately configured bearer secret. Ordinary user JWTs have no metrics privileges. Health remains public and deliberately shallow.
 - Pages are bounded on large public catalogs. Booking history keeps keyset pagination. Existing indexes were appropriate for the isolated plans inspected, so this phase makes no database schema changes.
-
-## Phase 6 tracking architecture
-
-- Tracking snapshots derive from PostgreSQL schedule and status plus a configurable clock and delay. Active room state is held in memory. Timetable mode reconstructs from the clock on restart, while demo mode restarts its simulated clock.
-- Station coordinates are synthetic and stable by station ID. Tracking never writes reservation state and does not use Redis for snapshots. A single instance reconstructs snapshots cheaply without event persistence.
-- Position messages are best effort. A reconnecting client subscribes again for a fresh snapshot. Arrival, departure, ETA and terminal events are emitted in the active room, with no historical replay.
 
 ## Phase 5 cache and hold decisions
 
@@ -86,7 +88,6 @@
 
 ## Proposed for later phases
 
-- Tracking uses simulated location updates unless an authorized live source becomes available.
 
 ## Phase 4 reservation policy
 

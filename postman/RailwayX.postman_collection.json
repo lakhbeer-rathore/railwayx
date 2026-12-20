@@ -2,7 +2,7 @@
   "info": {
     "name": "RailwayX",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Local synthetic demo. Seed an isolated development database, import the environment, set from/to/date, and run Core reservation in order. Queue promotion is a separate optional folder."
+    "description": "RailwayX reservation demonstration. Run requests individually. Enter the six-digit code received via SMTP or the local development mailbox into otp before sending Verify email or Verify recovery. All journeys, fares and passenger examples are demonstrations."
   },
   "item": [
     {
@@ -23,7 +23,7 @@
                 "register"
               ]
             },
-            "description": "",
+            "description": "Requests an email OTP. Retrieve it from the configured inbox or local development mailbox.",
             "auth": {
               "type": "noauth"
             },
@@ -35,7 +35,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\":\"Synthetic Rider\",\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+              "raw": "{\"name\":\"Synthetic Rider\",\"email\":\"{{email}}\",\"password\":\"{{password}}\",\"confirmPassword\":\"{{password}}\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -50,7 +50,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const suffix = pm.variables.replaceIn(\"{{$guid}}\");",
-                  "pm.environment.set(\"email\", `railwayx-${suffix}@example.test`);",
+                  "if (!pm.environment.get('email')) pm.environment.set(\"email\", `railwayx-${suffix}@example.test`);",
                   "pm.environment.set(\"password\", `local-demo-${suffix}`);",
                   "pm.environment.unset(\"accessToken\");"
                 ]
@@ -61,7 +61,56 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+                  "pm.test(\"Expected response\", () => pm.response.to.have.status(202));",
+                  "if (pm.response.code < 300) pm.environment.set(\"challengeId\",pm.response.json().data.challengeId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify email",
+          "request": {
+            "method": "POST",
+            "description": "Manually enter your six-digit OTP in the otp environment variable.",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "verify"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"challengeId\":\"{{challengeId}}\",\"otp\":\"{{otp}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.response.to.have.status(200));"
                 ]
               }
             }
@@ -280,7 +329,8 @@
                   "  pm.test(\"Booking state\", () => { pm.expect(pm.response.json().data.booking_status).to.eql(\"PENDING\"); });",
                   "  pm.environment.set(\"bookingId\", pm.response.json().data.id);",
                   "  pm.environment.set(\"pnr\", pm.response.json().data.pnr);",
-                  "}"
+                  "}",
+                  "if (pm.response.code < 300) pm.environment.set(\"passengerId\",pm.response.json().data.passengers[0].passenger_id);"
                 ]
               }
             }
@@ -1429,110 +1479,6 @@
           ]
         },
         {
-          "name": "Tracking snapshot",
-          "request": {
-            "method": "GET",
-            "url": {
-              "raw": "{{baseUrl}}/api/tracking/{{journeyId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "tracking",
-                "{{journeyId}}"
-              ]
-            },
-            "description": "",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": []
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "if (pm.response.code === 200) {",
-                  "  pm.test(\"Location is simulated\", () => pm.expect(pm.response.json().data.simulated).to.eql(true));",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Tracking progress",
-          "request": {
-            "method": "GET",
-            "url": {
-              "raw": "{{baseUrl}}/api/tracking/{{journeyId}}/progress",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "tracking",
-                "{{journeyId}}",
-                "progress"
-              ]
-            },
-            "description": "",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": []
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Tracking ETA",
-          "request": {
-            "method": "GET",
-            "url": {
-              "raw": "{{baseUrl}}/api/tracking/{{journeyId}}/eta",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "tracking",
-                "{{journeyId}}",
-                "eta"
-              ]
-            },
-            "description": "",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": []
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Health",
           "request": {
             "method": "GET",
@@ -1634,6 +1580,117 @@
               }
             }
           ]
+        },
+        {
+          "name": "Ordered scheduled route",
+          "request": {
+            "method": "GET",
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/trains/{{trainId}}/route",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trains",
+                "{{trainId}}",
+                "route"
+              ]
+            },
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Download ticket PDF",
+          "request": {
+            "method": "GET",
+            "description": "Use Send and Download to save the current PDF.",
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/{{bookingId}}/ticket",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "{{bookingId}}",
+                "ticket"
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel one passenger",
+          "request": {
+            "method": "POST",
+            "description": "Set passengerId from the booking response and send this against a confirmed booking.",
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/{{bookingId}}/cancel-passengers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "{{bookingId}}",
+                "cancel-passengers"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"passengerIds\":[{{passengerId}}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -1717,6 +1774,238 @@
                   "  pm.environment.set(\"bookingId\", String(ticket.id));",
                   "  pm.environment.set(\"pnr\", ticket.pnr);",
                   "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Recovery and sessions",
+      "item": [
+        {
+          "name": "Request reset OTP",
+          "request": {
+            "method": "POST",
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/forgot",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "forgot"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{email}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.response.to.have.status(202));",
+                  "if (pm.response.code < 300) pm.environment.set(\"challengeId\",pm.response.json().data.challengeId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify recovery OTP",
+          "request": {
+            "method": "POST",
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "verify"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"challengeId\":\"{{challengeId}}\",\"otp\":\"{{otp}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code < 300) pm.environment.set(\"resetToken\",pm.response.json().data.resetToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reset password",
+          "request": {
+            "method": "POST",
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/reset",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "reset"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"resetToken\":\"{{resetToken}}\",\"password\":\"{{newPassword}}\",\"confirmPassword\":\"{{newPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code === 204) { pm.environment.unset('accessToken'); pm.environment.unset('resetToken'); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rotate refresh session",
+          "request": {
+            "method": "POST",
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "refresh"
+              ]
+            },
+            "header": [
+              {
+                "key": "X-RailwayX-CSRF",
+                "value": "1",
+                "type": "text"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code < 300) pm.environment.set(\"accessToken\",pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ]
+            },
+            "header": [
+              {
+                "key": "X-RailwayX-CSRF",
+                "value": "1",
+                "type": "text"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.response.to.have.status(204));",
+                  "pm.environment.unset('accessToken');"
                 ]
               }
             }

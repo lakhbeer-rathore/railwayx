@@ -7,11 +7,9 @@ The following diagrams describe the implemented paths. The Docker Compose and Ac
 ```mermaid
 flowchart LR
   Client[Postman or browser] --> HTTP[Express on Node.js]
-  Client <--> Socket[Socket.IO on same HTTP server]
   HTTP --> Services[Catalog auth and reservation services]
   Services --> PG[(PostgreSQL)]
   Services -. search and limits .-> Redis[(Redis optional)]
-  Socket --> Sim[In-memory journey simulator]
   Sim --> PG
   Sweep[Hold expiry worker] --> PG
 ```
@@ -182,29 +180,24 @@ sequenceDiagram
   A->>D: Scope booking access by owner ID
 ```
 
-## 12. Socket.IO tracking
+## 12. Transactional email
 
 ```mermaid
 sequenceDiagram
-  participant C as Browser
-  participant S as Socket.IO
-  participant T as Tracker
-  participant D as PostgreSQL
-  C->>S: journey:subscribe with journeyId
-  S->>T: Validate and request journey snapshot
-  T->>D: Read ordered timetable and status
-  T-->>C: tracking:snapshot
-  S->>S: Join scoped journey room for active journey
-  T-->>C: Position and movement events via room
-  C->>S: Unsubscribe or disconnect
-  T->>T: Prune unwatched or terminal journeys
+  participant API
+  participant DB as PostgreSQL
+  participant M as Mail worker
+  API->>DB: Commit reservation and outbox event
+  M->>DB: Claim event with a lease
+  M->>M: Generate message and PDF and send
+  M->>DB: Acknowledge or schedule retry
 ```
 
 ## 13. Docker Compose topology
 
 ```mermaid
 flowchart TD
-  Host[Loopback client] --> App[Node app HTTP and Socket.IO]
+  Host[Loopback client] --> App[Node Express API]
   PG[(PostgreSQL 18)] -->|healthy| Migrate[One-shot migration]
   Migrate -->|success| App
   Migrate -->|demo profile and explicit run| Seed[Optional synthetic seed]
@@ -222,8 +215,8 @@ flowchart TD
   Event --> Container
   Integration[Checkout and npm ci on Node 24] --> Services[Use disposable PostgreSQL 18 and Redis]
   Services --> Suite[Migrate syntax check test coverage and npm audit]
-  Container[Compose build and smoke] --> Verify[Fresh migrations readiness Socket.IO seed Redis fallback persistence and shutdown]
+  Container[Compose build and smoke] --> Verify[Fresh migrations readiness API docs seed Redis fallback persistence and shutdown]
   Verify --> Down[Compose down]
 ```
 
-See [architecture notes](ARCHITECTURE.md), [schema constraints](DATABASE_SCHEMA.md) and [tracking events](TRACKING.md).
+See [architecture notes](ARCHITECTURE.md), [schema constraints](DATABASE_SCHEMA.md) and [mail delivery](EMAIL_DELIVERY.md).

@@ -20,4 +20,4 @@ Preference order, same coach and proximity are best efforts. Requiring full seat
 
 Class availability counts full berths free for the requested segment in PostgreSQL. RAC slots and waiting-list counts are shared across the journey and are displayed once. A RAC slot is standby and does not claim a full berth. Queue positions are snapshots. Availability is advisory until a database transaction commits. Fare remains a simulated flat ₹500 per passenger. There is no payment.
 
-Tickets include the train number, boarding date, travel segment and passenger-level allocation. A queued record can show the requested class and either a RAC slot or its waiting-list position. Refresh to see later promotion.
+Tickets include the train number, boarding date, travel segment and passenger-level allocation. A queued record can show the requested class and either a RAC slot or its waiting-list position. Refresh to see later promotion, or download the latest [PDF ticket](TICKET_GENERATION.md). Cancelling selected passengers retains the same PNR and releases only their allocations. See [refund and cancellation policy](CANCELLATION_AND_REFUNDS.md).

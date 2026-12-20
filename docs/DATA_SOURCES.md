@@ -10,4 +10,4 @@ The published GODL attribution format calls for a licence statement and link aft
 
 Obtain the CSV independently from the official resource and compare its checksum before relying on the measured audit. The run used the local file provided by the user's existing RailwayX checkout. No external live railway data was used.
 
-The CSV supplies historical station codes, names, ordered timings and cumulative route distances. Operating days, coach configurations, berths, prices and reservation state are simulated by RailwayX. Imported tracking uses ordered stops and distances and never treats generated coordinates as observations.
+The CSV supplies historical station codes, names, ordered timings and cumulative route distances. Operating days, coach configurations, berths, prices and reservation state are simulated by RailwayX. The current demo exposes 50 validated services and retains the complete historical import separately.

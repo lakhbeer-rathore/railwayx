@@ -1,5 +1,7 @@
 # Import the historical timetable
 
+Phase 13 uses a dedicated snapshot of the historical database. Repeat `npm.cmd run reservation:setup` to verify the snapshot and migrate it, then `npm.cmd run reservation:demo` to refresh the simulated window. The curated 50 trains expose 338 stations and 1,245 validated stops. The full reference data remains in the historical database and in the dedicated copy. [Curated routes](DEMO_ROUTES.md)
+
 Save the file from the [official resource](DATA_SOURCES.md) as `data/Train_details_22122017.csv` and run:
 
 ```powershell
