@@ -28,4 +28,33 @@ async function getJourneySeats(journeyId, coachId, coachClass, requestedSegment)
   return { segment, seats: result.rows.filter(seat => seat.seat_id !== null) };
 }
 
-module.exports = { getJourneySeats };
+async function getClassAvailability(journeyId, requestedSegment) {
+  const journey = await pool.query("SELECT train_id FROM train_journeys WHERE id = $1 AND status = 'SCHEDULED'", [journeyId]);
+  if (!journey.rowCount) throw new HttpError(404, "Scheduled journey not found");
+  const segment = await resolveSegment(pool, journey.rows[0].train_id, requestedSegment);
+  const { rows: [result] } = await pool.query(`
+    WITH classes AS (
+      SELECT c.coach_class AS "coachClass", count(s.id)::integer AS total,
+        count(s.id) FILTER (WHERE NOT EXISTS (
+          SELECT 1 FROM booking_passengers p WHERE p.journey_id = $1 AND p.seat_id = s.id
+            AND p.seat_assignment_status IN ('HELD', 'CONFIRMED')
+            AND p.travel_segment && int4range($2, $3, '[)')
+        ))::integer AS available
+      FROM train_journeys j JOIN coaches c ON j.train_id = c.train_id
+      LEFT JOIN seats s ON c.id = s.coach_id
+      WHERE j.id = $1 GROUP BY c.coach_class
+    )
+    SELECT coalesce((SELECT json_agg(classes ORDER BY classes."coachClass") FROM classes), '[]') AS classes,
+      j.rac_capacity AS "racCapacity",
+      j.rac_capacity - count(p.id) FILTER (WHERE p.seat_assignment_status = 'RAC')::integer AS "racAvailable",
+      count(p.id) FILTER (WHERE p.seat_assignment_status = 'WAITLISTED')::integer AS waitlisted
+    FROM train_journeys j LEFT JOIN booking_passengers p
+      ON p.journey_id = j.id AND p.seat_assignment_status IN ('RAC','WAITLISTED')
+    WHERE j.id = $1 AND j.status = 'SCHEDULED' GROUP BY j.id
+  `, [journeyId, segment.from_sequence, segment.to_sequence]);
+  if (!result) throw new HttpError(404, "Scheduled journey not found");
+  const { classes, ...queue } = result;
+  return { segment, classes, queue };
+}
+
+module.exports = { getJourneySeats, getClassAvailability };

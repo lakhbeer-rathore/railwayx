@@ -1,5 +1,7 @@
 # Architecture
 
+The historical importer stages CSV rows in PostgreSQL and validates routes before publishing one versioned catalog in its isolated database. The stored historical number is text. Bounded inventory gives a subset of trains a rolling simulated calendar. Class availability and automatic group allocation use PostgreSQL segment predicates, the existing journey lock, and the same GiST constraint and queue transitions as the advanced manual flow. Historical tracking uses timetable distances and leaves coordinates null. A provider interface prepares a route and projects snapshots and station events without changing the Socket.IO subscription protocol. [Import](DATA_IMPORT.md) · [Allocation](BERTH_ALLOCATION.md)
+
 The independent React frontend uses Vite's development proxy for `/api` and `/socket.io`. Axios sends bearer tokens on authenticated requests, and Socket.IO follows the selected journey only while subscribed. The React seat grid is advisory. Reservation and queue writes still use the existing PostgreSQL transaction and constraints. See the .
 
 See the [implementation diagrams](DIAGRAMS.md) and [API contract walkthrough](API.md) alongside this reference.

@@ -133,9 +133,9 @@ async function insertCatalog(client) {
     INSERT INTO stations (code, name, city, state)
     SELECT DISTINCT ON (station) station, "stationName", '', ''
     FROM counts ORDER BY station, frequency DESC, "stationName" COLLATE "C";
-    INSERT INTO trains (train_number, reference_number, name, type)
+    INSERT INTO trains (train_number, reference_number, name, type, running_days)
     SELECT CASE WHEN count(*) OVER (PARTITION BY number::integer) = 1 THEN number::integer
-      ELSE (100000000 + row_number() OVER (ORDER BY number))::integer END, number, name, 'REFERENCE'
+      ELSE (100000000 + row_number() OVER (ORDER BY number))::integer END, number, name, 'REFERENCE', ARRAY[]::integer[]
     FROM accepted_routes;
     INSERT INTO train_stations (train_id, station_id, sequence, arrival_time, departure_time, arrival_day, departure_day, distance_km)
     SELECT t.id, s.id, a.seq, a.arrival, a.departure, a."arrivalDay", a."departureDay", a.distance

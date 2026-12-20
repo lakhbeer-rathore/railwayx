@@ -1,6 +1,7 @@
 const bookings = require("../services/bookings.service");
 const { HttpError, parseId } = require("../http");
 const { parseSegment } = require("../services/segments.service");
+const { berthTypes } = require("../services/berthAllocation.service");
 
 function bookingId(req) {
   const id = parseId(req.params.id);
@@ -15,30 +16,37 @@ function readText(value, maxLength) {
 }
 
 async function createBooking(req, res) {
-  const { journeyId, passengers, from, to, allowWaitlist = false } = req.body ?? {};
+  const { journeyId, passengers, from, to, allowWaitlist = false, allocation } = req.body ?? {};
   if (!Number.isInteger(journeyId) || !parseId(journeyId) ||
       !Array.isArray(passengers) || passengers.length < 1 || passengers.length > 20) {
     throw new HttpError(400, "Positive journeyId and 1–20 passengers are required");
   }
   if (typeof allowWaitlist !== "boolean") throw new HttpError(400, "allowWaitlist must be a boolean");
+  if (allocation !== undefined && (!allocation || typeof allocation !== "object" ||
+      !["SL", "3A", "2A"].includes(allocation.coachClass) || passengers.length > 6 ||
+      ["preferSameCoach", "preferNearby", "allConfirmed"].some(key =>
+        allocation[key] !== undefined && typeof allocation[key] !== "boolean"))) {
+    throw new HttpError(400, "Automatic allocation requires 1–6 passengers, a supported class and boolean group preferences");
+  }
 
   const validated = passengers.map(passenger => {
-    const { name, age, seatId, gender } = passenger ?? {};
+    const { name, age, seatId, gender, berthPreference } = passenger ?? {};
     const validatedName = readText(name, 100);
     const validatedGender = gender == null ? null : readText(gender, 20);
     if (!validatedName || !Number.isInteger(age) || age < 0 || age > 120 ||
-        !Number.isInteger(seatId) || !parseId(seatId) ||
+        (allocation ? seatId !== undefined || (berthPreference != null && !berthTypes.includes(berthPreference))
+          : !Number.isInteger(seatId) || !parseId(seatId)) ||
         (gender != null && !validatedGender)) {
       throw new HttpError(400, "Each passenger needs a valid name, age and seatId, with optional gender");
     }
-    return { name: validatedName, age, seatId, gender: validatedGender };
+    return { name: validatedName, age, seatId, gender: validatedGender, berthPreference };
   });
-  if (new Set(validated.map(passenger => passenger.seatId)).size !== validated.length) {
+  if (!allocation && new Set(validated.map(passenger => passenger.seatId)).size !== validated.length) {
     throw new HttpError(400, "Each passenger must select a different seat");
   }
 
   const data = await bookings.createBooking({
-    userId: req.user.id, journeyId, passengers: validated,
+    userId: req.user.id, journeyId, passengers: validated, allocation,
     requestedSegment: parseSegment(from, to), allowWaitlist,
   });
   return res.status(201).json({ success: true, message: "Booking created", data });

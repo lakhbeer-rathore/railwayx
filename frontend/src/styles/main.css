@@ -14,6 +14,17 @@
   --soft: #e7f6f3;
   --shadow: 0 12px 35px #152b4510;
 }
+.station-combobox { z-index: 2; }
+.station-combobox:focus-within { z-index: 5; }
+.station-options { position: absolute; top: calc(100% + 5px); inset-inline: 0; background: white; border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow); max-height: 250px; overflow: auto; }
+.station-options ul { list-style: none; margin: 0; padding: 4px; }
+.station-options li { padding: 9px; cursor: pointer; border-radius: 5px; }
+.station-options li[aria-selected=true], .station-options li:hover { background: var(--soft); }
+.station-options strong { margin-right: 7px; }
+.journey-classes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; }
+.journey-classes > p { width: 100%; }
+.class-card { display: grid; gap: 7px; padding: 11px; border: 1px solid var(--line); border-radius: 8px; background: #f6fafb; }
+.footer p { max-width: 850px; }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 290px; }
 #root { display: flex; flex-direction: column; min-height: 100vh; }

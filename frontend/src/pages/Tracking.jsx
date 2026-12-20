@@ -56,7 +56,7 @@ function JourneyTracker({ id }) {
     <Feedback {...snapshot} />
     {current && <>
       <section className="card panel tracking-summary">
-        <div className="split"><div><span className="chip">Simulated tracking</span><h2>Journey {id}</h2></div>
+        <div className="split"><div><span className="chip">{current.source === 'HISTORICAL_TIMETABLE' ? 'Historical timetable simulation' : 'Simulated tracking'}</span><h2>Journey {id}</h2></div>
           <div className="actions"><span className="connection" role="status"><span />{connection}</span>
             <Button variant={live ? 'outline' : 'primary'} onClick={toggle}><Radio size={17} />{live ? 'Unsubscribe' : 'Subscribe'}</Button></div>
         </div>
@@ -64,12 +64,13 @@ function JourneyTracker({ id }) {
         <div className="tracking-stats">
           <Metric icon={MapPin} label="Last station" value={current.lastStation?.name || '—'} />
           <Metric icon={ArrowDownRight} label="Next station" value={current.nextStation?.name || '—'} />
-          <Metric icon={Gauge} label="Speed" value={current.speedKmh + ' km/h'} />
+          <Metric icon={Gauge} label="Estimated speed" value={current.speedKmh + ' km/h'} />
           <Metric icon={Clock3} label="Estimated arrival" value={current.estimatedArrivalAt ? formatTimestamp(current.estimatedArrivalAt) + ' IST' : '—'} />
         </div>
         <div className="split"><strong>{current.movementStatus.replaceAll('_', ' ')}</strong><span>{current.progressPercent}% complete</span></div>
         <progress aria-label="Journey progress" max="100" value={current.progressPercent} />
-        <p className="help">Simulated coordinates {current.latitude}, {current.longitude} · Delay {current.delayMinutes} min{current.etaSeconds !== null && ` · ETA in ${current.etaSeconds} s`}</p>
+        <p className="help">{current.distanceTravelledKm != null ? `${current.distanceTravelledKm} km along route · ` : ''}
+          Simulated delay {current.delayMinutes} min{current.etaSeconds !== null && ` · ETA in ${current.etaSeconds} s`}</p>
       </section>
       <div className="tracking-layout">
         <article className="card panel stack"><h2>Route timeline</h2>
@@ -79,7 +80,9 @@ function JourneyTracker({ id }) {
             const arrived = stop.sequence === last && current.movementStatus === 'AT_STATION';
             const passed = current.movementStatus === 'COMPLETED' || stop.sequence < last;
             return <li className={arrived ? 'current' : passed ? 'passed' : ''} key={stop.sequence}>
-              <div><strong>{stop.name}</strong><small>{stop.code}</small></div>
+              <div><strong>{stop.name}</strong><small>{stop.code}{stop.distanceKm != null && ` · ${stop.distanceKm} km`}</small>
+                {stop.scheduledArrivalAt && <small>Arrives {formatTimestamp(stop.scheduledArrivalAt)} IST</small>}
+                {stop.scheduledDepartureAt && <small>Departs {formatTimestamp(stop.scheduledDepartureAt)} IST</small>}</div>
               <span>{arrived ? 'At station' : passed ? 'Passed' : stop.sequence === last ? 'Last reported' : 'Upcoming'}</span>
             </li>;
           })}</ol>

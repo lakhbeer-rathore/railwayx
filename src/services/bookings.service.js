@@ -5,6 +5,7 @@ const { HttpError } = require("../http");
 const { resolveSegment } = require("./segments.service");
 const { holdSeconds } = require("./holds.service");
 const { promoteReservations } = require("./reservationQueue.service");
+const { planAutomatic } = require("./berthAllocation.service");
 
 const bookingFields = "id, user_id, journey_id, pnr, booking_status, total_amount, booked_at, travel_segment";
 const pnrAttempts = 5;
@@ -23,7 +24,24 @@ async function insertPendingBooking(client, userId, journeyId, amount, segment) 
   throw new HttpError(503, "Could not generate a unique PNR. Try again.", "PNR_RETRY_EXHAUSTED");
 }
 
-async function createBooking({ userId, journeyId, passengers, requestedSegment, allowWaitlist }) {
+async function planManual(client, trainId, passengers, allowWaitlist) {
+  const seatIds = passengers.map(passenger => passenger.seatId);
+  const { rows } = await client.query(`
+    SELECT s.id, c.coach_class FROM seats s JOIN coaches c ON c.id = s.coach_id
+    WHERE c.train_id = $1 AND s.id = ANY($2::integer[])
+  `, [trainId, seatIds]);
+  if (rows.length !== seatIds.length) throw new HttpError(400, "Select distinct seats belonging to the journey train");
+  const classes = new Map(rows.map(seat => [seat.id, seat.coach_class]));
+  return passengers.map(passenger => ({
+    ...passenger, seatId: allowWaitlist ? null : passenger.seatId,
+    requestedSeat: allowWaitlist ? passenger.seatId : null,
+    coachClass: allowWaitlist ? classes.get(passenger.seatId) : null,
+    status: allowWaitlist ? "WAITLISTED" : "HELD",
+  }));
+}
+
+
+async function createBooking({ userId, journeyId, passengers, requestedSegment, allowWaitlist, allocation }) {
   try {
     return await inTransaction(async client => {
       const journey = await client.query(`
@@ -36,38 +54,27 @@ async function createBooking({ userId, journeyId, passengers, requestedSegment, 
       const user = await client.query("SELECT id FROM users WHERE id = $1", [userId]);
       if (!user.rowCount) throw new HttpError(404, "User not found");
 
-      const seatIds = passengers.map(passenger => passenger.seatId);
-      const seats = await client.query(`
-        SELECT s.id, c.coach_class FROM seats s JOIN coaches c ON c.id = s.coach_id
-        WHERE c.train_id = $1 AND s.id = ANY($2::integer[])
-      `, [journey.rows[0].train_id, seatIds]);
-      if (seats.rowCount !== seatIds.length) {
-        throw new HttpError(400, "Select distinct seats belonging to the journey train");
-      }
-
+      if (allocation) await promoteReservations(client, journeyId);
+      const plan = allocation
+        ? await planAutomatic(client, journeyId, journey.rows[0].train_id, segment, passengers, allocation, allowWaitlist)
+        : await planManual(client, journey.rows[0].train_id, passengers, allowWaitlist);
       const booking = await insertPendingBooking(client, userId, journeyId, passengers.length * 500, segment);
-      const classes = new Map(seats.rows.map(seat => [seat.id, seat.coach_class]));
-      for (const passenger of passengers) {
-        if (allowWaitlist) {
-          await client.query(`
-            INSERT INTO booking_passengers
-              (booking_id, journey_id, passenger_name, age, gender, seat_assignment_status,
-               travel_segment, requested_seat_id, requested_coach_class)
-            SELECT id, journey_id, $2, $3, $4, 'WAITLISTED', travel_segment, $5, $6
-            FROM bookings WHERE id = $1
-          `, [booking.id, passenger.name, passenger.age, passenger.gender,
-            passenger.seatId, classes.get(passenger.seatId)]);
-          continue;
-        }
+      for (const passenger of plan) {
         await client.query(`
           INSERT INTO booking_passengers
-            (booking_id, journey_id, seat_id, passenger_name, age, gender,
-             seat_assignment_status, hold_expires_at, travel_segment)
-          SELECT id, journey_id, $2, $3, $4, $5, 'HELD', booked_at + $6 * INTERVAL '1 second', travel_segment
+            (booking_id, journey_id, seat_id, passenger_name, age, gender, seat_assignment_status,
+             hold_expires_at, travel_segment, requested_seat_id, requested_coach_class)
+          SELECT id, journey_id, $2, $3, $4, $5, $6::text,
+            CASE WHEN $6::text = 'HELD' THEN booked_at + $7 * INTERVAL '1 second' END,
+            travel_segment, $8, $9
           FROM bookings WHERE id = $1
-        `, [booking.id, passenger.seatId, passenger.name, passenger.age, passenger.gender, holdSeconds]);
+        `, [booking.id, passenger.seatId, passenger.name, passenger.age, passenger.gender,
+          passenger.status, holdSeconds, passenger.requestedSeat, passenger.coachClass]);
       }
-      if (allowWaitlist) await promoteReservations(client, journeyId, booking.id);
+      if (plan.some(passenger => passenger.status === "WAITLISTED")) {
+        await promoteReservations(client, journeyId, booking.id);
+      }
+
       const detail = await findBooking("id", booking.id, userId, client);
       return { ...detail, passengers: detail.passengers.map(row => ({ ...row, seatId: row.seat_id })) };
     });
@@ -83,13 +90,20 @@ async function findBooking(column, value, userId, db = pool) {
   // The column is selected by the service wrappers, while values are parameterized.
   const result = await db.query(`
     SELECT b.id, b.user_id, b.journey_id, b.pnr, b.booking_status, b.total_amount, b.booked_at,
-           b.travel_segment, json_build_object(
+           b.travel_segment, json_build_object('name', t.name, 'number',
+             coalesce(t.reference_number, t.train_number::text),
+             'origin_date', to_char(j.journey_date, 'YYYY-MM-DD'),
+             'boarding_date', to_char(j.journey_date + coalesce(fs.departure_day, 0), 'YYYY-MM-DD')) AS train,
+           json_build_object(
              'from', sf.code, 'to', st.code,
              'from_sequence', lower(b.travel_segment), 'to_sequence', upper(b.travel_segment)
            ) AS segment,
            COALESCE(json_agg(json_build_object(
              'passenger_id', bp.id, 'name', bp.passenger_name, 'age', bp.age,
              'gender', bp.gender, 'seat_id', bp.seat_id,
+             'coach_class', coalesce(c.coach_class, bp.requested_coach_class),
+             'coach_number', c.coach_number, 'seat_number', seat.seat_number, 'berth_type', seat.berth_type,
+             'rac_slot', bp.rac_slot,
              'seat_assignment_status', bp.seat_assignment_status,
              'hold_expires_at', bp.hold_expires_at, 'travel_segment', bp.travel_segment,
              'requested_seat_id', bp.requested_seat_id, 'requested_coach_class', bp.requested_coach_class,
@@ -105,13 +119,16 @@ async function findBooking(column, value, userId, db = pool) {
            ) ORDER BY bp.id) FILTER (WHERE bp.id IS NOT NULL), '[]'::json) AS passengers
     FROM bookings b
     JOIN train_journeys j ON j.id = b.journey_id
+    JOIN trains t ON t.id = j.train_id
     LEFT JOIN train_stations fs ON fs.train_id = j.train_id AND fs.sequence = lower(b.travel_segment)
     LEFT JOIN train_stations ts ON ts.train_id = j.train_id AND ts.sequence = upper(b.travel_segment)
     LEFT JOIN stations sf ON sf.id = fs.station_id
     LEFT JOIN stations st ON st.id = ts.station_id
     LEFT JOIN booking_passengers bp ON bp.booking_id = b.id
+    LEFT JOIN seats seat ON seat.id = bp.seat_id
+    LEFT JOIN coaches c ON c.id = seat.coach_id
     WHERE b.${column} = $1 AND b.user_id = $2
-    GROUP BY b.id, sf.code, st.code
+    GROUP BY b.id, j.id, t.id, fs.departure_day, sf.code, st.code
   `, [value, userId]);
   return result.rows[0] || null;
 }

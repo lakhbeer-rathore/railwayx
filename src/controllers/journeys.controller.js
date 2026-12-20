@@ -20,4 +20,11 @@ async function getJourneySeats(req, res) {
   });
 }
 
-module.exports = { getJourneySeats };
+async function getClassAvailability(req, res) {
+  const journeyId = parseId(req.params.journeyId);
+  if (!journeyId) throw new HttpError(400, "Supply a valid journey ID");
+  const data = await journeys.getClassAvailability(journeyId, parseSegment(req.query.from, req.query.to));
+  return res.json({ success: true, journeyId, ...data });
+}
+
+module.exports = { getJourneySeats, getClassAvailability };

@@ -7,6 +7,7 @@
     "portfolio:setup": "node db/setup.js portfolio",
     "portfolio:api": "node db/setup.js local && node --require ./db/portfolio-env.js server.js",
     "reference:import": "node db/setup.js reference",
+    "test:reference": "node --test test/reference-import.isolated.js",
     "portfolio:web": "npm --prefix frontend run dev",
     "test": "node --test --test-concurrency=1 \"test/*.integration.test.js\"",
     "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=\"src/**/*.js\" --test-coverage-include=server.js \"test/*.integration.test.js\"",

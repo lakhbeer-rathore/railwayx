@@ -280,3 +280,4 @@ require("./auth-cases")({
 require("./advanced-cases")({ request, jsonRequest, pool, passenger });
 require("./concurrency-cases")({ request, jsonRequest, pool, passenger });
 require("./migration-cases")(pool);
+require("./allocation-cases")({ request, jsonRequest, pool });

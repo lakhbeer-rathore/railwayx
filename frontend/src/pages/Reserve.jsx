@@ -5,6 +5,7 @@ import { Button, Feedback, Field, PageHeading } from '../components/UI.jsx';
 import { useResource } from '../components/useResource.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { post } from '../services/api.js';
+import AutomaticBooking from '../components/AutomaticBooking.jsx';
 import { fare, isId, passengerPayload } from '../services/reservations.js';
 
 function SegmentField({ label, value, onChange, stops }) {
@@ -26,7 +27,8 @@ function Reservation({ journeyId, params }) {
   const route = useResource(isId(journeyId) ? '/tracking/' + journeyId + '/progress' : null);
   const list = coaches.data?.data || [];
   const classes = [...new Set(list.map(coach => coach.coach_class))];
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(params.get('class') ? 'class:' + params.get('class') : '');
+  const [manual, setManual] = useState(false);
   const [from, setFrom] = useState(params.get('from') || '');
   const [to, setTo] = useState(params.get('to') || '');
   const [revision, setRevision] = useState(0);
@@ -37,6 +39,7 @@ function Reservation({ journeyId, params }) {
 
   const activeFilter = filter || (classes[0] && 'class:' + classes[0]);
   const [kind, choice] = activeFilter?.split(':') || [];
+  const automaticClass = kind === 'class' ? choice : list.find(coach => String(coach.id) === choice)?.coach_class;
   const query = new URLSearchParams(choice ? { [kind === 'class' ? 'coachClass' : 'coachId']: choice } : {});
   if (from && to) { query.set('from', from); query.set('to', to); }
   const stops = route.data?.data.stops || [...new Set([from, to].filter(Boolean))].map(code => ({ code, name: code }));
@@ -45,13 +48,15 @@ function Reservation({ journeyId, params }) {
 
   return <section className="wrap page">
     <Link className="back" to={'/trains?' + new URLSearchParams({ from: params.get('from') || '', to: params.get('to') || '', date: params.get('date') || '' })}>← Search results</Link>
-    <PageHeading title="Select your berths" description={`${params.get('name') || 'Train ' + train} · Journey ${journeyId}`} />
+    <PageHeading title={manual ? 'Select your berths' : 'Reserve your journey'} description={`${params.get('name') || 'Train ' + train} · Journey ${journeyId}`}>
+      <Button variant="outline" onClick={() => setManual(!manual)}>{manual ? 'Automatic allocation' : 'Manual berth selection'}</Button>
+    </PageHeading>
     <div className="card panel">
       <div className="filter-grid">
         <Field label="Coach or class">{props => <select {...props} value={activeFilter || ''} disabled={!classes.length} onChange={event => setFilter(event.target.value)}>
           {!classes.length && <option value="">No coaches loaded</option>}
           <optgroup label="By class">{classes.map(item => <option key={item} value={'class:' + item}>{item} · All coaches</option>)}</optgroup>
-          <optgroup label="By coach">{list.map(item => <option key={item.id} value={'coach:' + item.id}>{item.coach_number} · {item.coach_class}</option>)}</optgroup>
+          {manual && <optgroup label="By coach">{list.map(item => <option key={item.id} value={'coach:' + item.id}>{item.coach_number} · {item.coach_class}</option>)}</optgroup>}
         </select>}</Field>
         <SegmentField label="Boarding station" value={from} onChange={setFrom} stops={stops} />
         <SegmentField label="Alighting station" value={to} onChange={setTo} stops={stops} />
@@ -59,8 +64,10 @@ function Reservation({ journeyId, params }) {
       <Feedback {...coaches} empty={coaches.data && !list.length ? 'This train has no configured coaches.' : null} />
       {mismatch && <Feedback error="Select two different stops, or clear both for the full route." />}
     </div>
-    {path && <SeatPicker key={path} path={path} journeyId={Number(journeyId)} from={from} to={to}
-      revision={revision} refresh={() => setRevision(current => current + 1)} />}
+    {path && (manual ? <SeatPicker key={path} path={path} journeyId={Number(journeyId)} from={from} to={to}
+      revision={revision} refresh={() => setRevision(current => current + 1)} />
+      : <AutomaticBooking key={path} journeyId={Number(journeyId)} from={from} to={to} coachClass={automaticClass}
+      revision={revision} refresh={() => setRevision(current => current + 1)} />)}
   </section>;
 }
 

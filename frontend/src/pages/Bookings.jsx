@@ -112,7 +112,8 @@ function BookingDetails({ path }) {
       <article className="card panel stack">
         <div className="split"><h2>PNR {booking.pnr}</h2><Status value={booking.booking_status} /></div>
         <div className="detail-grid">
-          <div><small>Booking and journey</small><strong>#{booking.id} · Journey {booking.journey_id}</strong></div>
+          <div><small>Train and journey</small><strong>{booking.train ? `${booking.train.number} · ${booking.train.name}` : `Journey ${booking.journey_id}`}</strong>
+            {booking.train && <small>Boarding date {booking.train.boarding_date}</small>}</div>
           <div><small>Travel segment</small><strong>{booking.segment?.from || 'Origin'} → {booking.segment?.to || 'Destination'}</strong></div>
           <div><small>Demo fare</small><strong>{fare(booking.total_amount)}</strong></div>
         </div>
@@ -134,8 +135,8 @@ function BookingDetails({ path }) {
         {booking.passengers.map(passenger => <div className="passenger-row" key={passenger.passenger_id}>
           <div><strong>{passenger.name}</strong><p>Age {passenger.age}{passenger.gender ? ' · ' + passenger.gender : ''}</p></div>
           <div><Status value={passenger.reservation_status} />
-            {passenger.seat_id && <p>Berth ID {passenger.seat_id}</p>}
-            {passenger.reservation_status === 'RAC' && <p>Standby slot · Full berth pending</p>}
+            {passenger.coach_class && <p>{passenger.coach_class}{passenger.coach_number && ` · Coach ${passenger.coach_number} · Berth ${passenger.seat_number}`}{passenger.berth_type && ` · ${passenger.berth_type}`}</p>}
+            {passenger.reservation_status === 'RAC' && <p>Standby slot {passenger.rac_slot} · Full berth pending</p>}
             {passenger.waitlist_position !== null && <p>Queue position {passenger.waitlist_position}</p>}
           </div>
         </div>)}

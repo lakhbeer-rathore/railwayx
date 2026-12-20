@@ -21,23 +21,23 @@ router.get("/:journeyId", async (req, res) => {
 
 router.get("/:journeyId/progress", async (req, res) => {
   const { route, snapshot } = await read(req);
-  const { journeyId, simulated, movementStatus, progressPercent, lastStation } = snapshot;
+  const { journeyId, simulated, source, clockMode, movementStatus, progressPercent, lastStation } = snapshot;
   const stopped = movementStatus === "AT_STATION" || movementStatus === "SCHEDULED";
-  const stops = route.stops.map(({ station, latitude, longitude, arrival, departure }) => ({
-    ...station, latitude, longitude,
+  const stops = route.stops.map(({ station, latitude, longitude, arrival, departure, distanceKm }) => ({
+    ...station, latitude, longitude, distanceKm,
     scheduledArrivalAt: arrival === null ? null : new Date(arrival).toISOString(),
     scheduledDepartureAt: departure === null ? null : new Date(departure).toISOString(),
     progressStatus: station.sequence < lastStation.sequence || movementStatus === "COMPLETED" ? "PASSED"
       : station.sequence > lastStation.sequence ? "UPCOMING" : stopped ? "AT_STATION" : "LAST_REPORTED",
   }));
-  res.json({ success: true, data: { journeyId, simulated, movementStatus, progressPercent, stops } });
+  res.json({ success: true, data: { journeyId, simulated, source, clockMode, movementStatus, progressPercent, stops } });
 });
 
 router.get("/:journeyId/eta", async (req, res) => {
   const { snapshot } = await read(req);
-  const { journeyId, simulated, movementStatus, nextStation, scheduledArrivalAt, estimatedArrivalAt,
+  const { journeyId, simulated, source, clockMode, movementStatus, nextStation, scheduledArrivalAt, estimatedArrivalAt,
     etaSeconds, delayMinutes, simulatedAt, timestamp } = snapshot;
-  res.json({ success: true, data: { journeyId, simulated, movementStatus, nextStation,
+  res.json({ success: true, data: { journeyId, simulated, source, clockMode, movementStatus, nextStation,
     scheduledArrivalAt, estimatedArrivalAt, etaSeconds, delayMinutes, simulatedAt, timestamp } });
 });
 

@@ -4,7 +4,7 @@ const path = require("node:path");
 const { Client } = require("pg");
 const portfolioDatabase = "railwayx_portfolio_dev";
 const realdataDatabase = "railwayx_realdata_dev";
-require("dotenv").config({ quiet: true });
+const { parsed: localSettings } = require("dotenv").config({ quiet: true });
 
 function isolatedConfig(mode) {
   const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, TEST_DB_NAME } = process.env;
@@ -126,7 +126,7 @@ async function setup(mode) {
 }
 
 function localDemoMode() {
-  return process.env.DB_NAME === realdataDatabase ? "reference-calendar" : "portfolio";
+  return (localSettings?.DB_NAME ?? process.env.DB_NAME) === realdataDatabase ? "reference-calendar" : "portfolio";
 }
 
 if (require.main === module) {

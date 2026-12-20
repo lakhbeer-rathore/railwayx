@@ -1,5 +1,14 @@
 # Test results
 
+## Phase 12 historical reservations
+
+- Imported 10,164 historical trains, 8,127 stations and 177,542 ordered stops into `railwayx_realdata_dev`. Repeat import reused the committed checksum with no catalog writes. Concurrent provisioning of a leading-zero test route produced exactly 30 journeys and one coach/berth set.
+- `npm test` passed all 78 cases, including the original 71. The additional cases cover malformed CSV, leading zeros, overnight offsets, automatic four-passenger preferences, adjacent-segment reuse, class counts, insufficient inventory rollback, competing allocation, queue promotion, group expiry, autocomplete and the tracking provider. The separate `npm run test:reference` case passed. Frontend unit tests passed 3/3, the Vite proxy integration passed 1/1 and the production build passed.
+- Chromium on Windows passed a fresh four-passenger booking on train [local reference example omitted], [local reference example omitted] to historical [local reference example omitted]. Verified autocomplete, class selection, protected redirect, registration, login, preference form, review, hold, confirmation, history, PNR, cancellation, restored availability, mobile overflow and live Socket.IO timetable progress.
+- PostgreSQL `EXPLAIN ANALYZE` samples and size are recorded in DATA_IMPORT.md. Existing database targets were excluded from setup and regression writes.
+- OpenAPI and Postman schemas validated. All 23 documented REST operations matched the Express registrations.
+- The exact `npm run portfolio:api` command started the historical catalog on a temporary loopback port and served readiness and station autocomplete.
+
 ## Portfolio demonstration
 
 - `npm run portfolio:setup` applied migrations 001–005 and produced a 30-day window from 2026-12-20 through 2027-01-18 (IST). It inserted 240 journeys on the first run and zero on the immediate second run. The portable development Redis listener returned PONG on port 6380.

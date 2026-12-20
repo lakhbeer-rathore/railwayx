@@ -32,7 +32,9 @@ function render(snapshot) {
   elements.last.textContent = station(snapshot.lastStation);
   elements.next.textContent = station(snapshot.nextStation);
   elements.speed.textContent = `${snapshot.speedKmh} km/h`;
-  elements.coordinates.textContent = `${snapshot.latitude.toFixed(5)}, ${snapshot.longitude.toFixed(5)}`;
+  elements.coordinates.textContent = snapshot.latitude === null || snapshot.longitude === null
+    ? "Unavailable for historical timetable routes"
+    : `${snapshot.latitude.toFixed(5)}, ${snapshot.longitude.toFixed(5)}`;
   elements.eta.textContent = snapshot.estimatedArrivalAt ? ist.format(new Date(snapshot.estimatedArrivalAt)) : "—";
   elements.delay.textContent = `${snapshot.delayMinutes} min`;
 }

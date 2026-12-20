@@ -1636,6 +1636,93 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Historical catalog and automatic allocation",
+      "description": "Log in and set from, to, date and journeyId in the environment. Use a provisioned historical journey. The first two calls are public.",
+      "item": [
+        {
+          "name": "Search by boarding date",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/trains/search?from={{from}}&to={{to}}&date={{date}}&dateKind=boarding&includeReference=true",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Search succeeds\", () => pm.response.to.have.status(200));",
+                  "const bookable = pm.response.json().data.find(train => train.journey_id);",
+                  "if (bookable) pm.environment.set(\"journeyId\", String(bookable.journey_id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Class availability and shared queue",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/journeys/{{journeyId}}/availability?from={{from}}&to={{to}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Automatically hold a group",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/bookings",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"journeyId\": {{journeyId}},\n  \"from\": \"{{from}}\",\n  \"to\": \"{{to}}\",\n  \"allocation\": {\"coachClass\": \"SL\", \"preferSameCoach\": true, \"preferNearby\": true, \"allConfirmed\": true},\n  \"passengers\": [{\"name\": \"Rider One\", \"age\": 28, \"berthPreference\": \"LOWER\"}, {\"name\": \"Rider Two\", \"age\": 31}]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Group was accepted\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "  const ticket = pm.response.json().data;",
+                  "  pm.environment.set(\"bookingId\", String(ticket.id));",
+                  "  pm.environment.set(\"pnr\", ticket.pnr);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

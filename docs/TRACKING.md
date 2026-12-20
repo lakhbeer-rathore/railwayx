@@ -1,5 +1,7 @@
 # Simulated train tracking
 
+Phase 12 historical journeys return `source: "HISTORICAL_TIMETABLE"` and the selected `clockMode`. The projection uses cumulative route distance for progress and estimated leg speed. Geographic coordinates are null for these journeys. Legacy simulated stations retain their synthetic coordinates. The provider prepares a route, produces a snapshot and reports station crossings, so a future authorized source can supply the same downstream Socket.IO updates.
+
 Tracking is public and read-only. All locations are synthetic, and every tracking snapshot carries `simulated: true`. No railway feeds, map services or passenger data are involved.
 
 ## Run the browser demo

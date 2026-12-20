@@ -23,14 +23,16 @@ function prepareJourney(journey) {
     const departure = atTime(base, row.departure_time, row.departure_day);
     return {
       station: { id: row.station_id, code: row.code, name: row.name, sequence: row.sequence },
-      ...coordinates(row.station_id),
+      ...(journey.referenceNumber ? { latitude: null, longitude: null } : coordinates(row.station_id)),
+      distanceKm: row.distance_km ?? null,
       arrival: index === 0 ? null : arrival ?? (index === journey.stops.length - 1 ? null : departure),
       departure: index === journey.stops.length - 1 ? null : departure ?? (index === 0 ? null : arrival),
     };
   });
 
   if (!Number.isFinite(base) || stops.length < 2 || stops.some((stop, index) => {
-    if (index > 0 && (stop.arrival === null || stop.arrival <= stops[index - 1].departure)) return true;
+    if (index > 0 && (stop.arrival === null || stop.arrival < stops[index - 1].departure ||
+        (!journey.referenceNumber && stop.arrival === stops[index - 1].departure))) return true;
     if (index < stops.length - 1 && (stop.departure === null ||
         (stop.arrival !== null && stop.departure < stop.arrival))) return true;
     return false;
@@ -72,10 +74,12 @@ function project(route, now, settings, startedAt) {
 
   let fraction = 0;
   let speedKmh = 0;
+  const historical = Boolean(route.referenceNumber);
   if (next && movementStatus === "MOVING") {
     const duration = next.arrival - current.departure;
     fraction = (simulated - current.departure - delay) / duration;
-    speedKmh = round(distanceKm(current, next) / (duration / hour), 10);
+    const legKm = historical ? next.distanceKm - current.distanceKm : distanceKm(current, next);
+    speedKmh = duration > 0 ? round(legKm / (duration / hour), 10) : 0;
   }
 
   if (route.status === "CANCELLED") {
@@ -84,12 +88,17 @@ function project(route, now, settings, startedAt) {
   }
   const scheduled = terminal(movementStatus) ? null : next?.arrival ?? null;
   const estimated = scheduled === null ? null : scheduled + delay;
+  const travelled = historical ? current.distanceKm + fraction * ((next?.distanceKm ?? current.distanceKm) - current.distanceKm) : null;
+  const total = route.stops.at(-1).distanceKm;
   const snapshot = {
     journeyId: route.id,
     simulated: true,
     movementStatus,
-    latitude: round(current.latitude + (next ? (next.latitude - current.latitude) * fraction : 0), 100000),
-    longitude: round(current.longitude + (next ? (next.longitude - current.longitude) * fraction : 0), 100000),
+    source: historical ? "HISTORICAL_TIMETABLE" : "DEMO_TIMETABLE",
+    clockMode: settings.mode,
+    latitude: historical ? null : round(current.latitude + (next ? (next.latitude - current.latitude) * fraction : 0), 100000),
+    longitude: historical ? null : round(current.longitude + (next ? (next.longitude - current.longitude) * fraction : 0), 100000),
+    distanceTravelledKm: travelled === null ? null : round(travelled, 10),
     speedKmh,
     lastStation: current.station,
     nextStation: terminal(movementStatus) ? null : next?.station ?? null,
@@ -97,7 +106,7 @@ function project(route, now, settings, startedAt) {
     estimatedArrivalAt: estimated === null ? null : iso(estimated),
     etaSeconds: estimated === null ? null : Math.max(0, Math.ceil((anchor + (estimated - route.start) / settings.timeScale - now) / 1000)),
     delayMinutes: settings.delayMinutes,
-    progressPercent: round((index + fraction) / (route.stops.length - 1) * 100, 100),
+    progressPercent: round((historical && total > 0 ? travelled / total : (index + fraction) / (route.stops.length - 1)) * 100, 100),
     simulatedAt: iso(simulated),
     timestamp: iso(now),
   };

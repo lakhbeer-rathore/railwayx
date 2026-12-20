@@ -1,19 +1,20 @@
 const config = require("./config");
 const { getJourney, journeyStatuses } = require("./repository");
-const { prepareJourney, project, crossings, terminal } = require("./model");
+const { terminal } = require("./model");
+const { timetableProvider } = require("./provider");
 const { HttpError } = require("../http");
 const { logger, safeErrorCode } = require("../observability/logger");
 
-function createTracker({ clock = Date.now, autoTick = true, hasSubscribers, publish, closeRoom }) {
-  const startedAt = clock();
+function createTracker({ clock = Date.now, autoTick = true, hasSubscribers, publish, closeRoom, provider }) {
+  provider ??= timetableProvider(config, clock());
   const watched = new Map();
   let timer;
   let running;
   let stopped = false;
 
   async function read(journeyId) {
-    const route = prepareJourney(await getJourney(journeyId));
-    return { route, ...project(route, clock(), config, startedAt) };
+    const route = provider.prepare(await getJourney(journeyId));
+    return { route, ...provider.snapshot(route, clock()) };
   }
 
   function watch(state) {
@@ -46,14 +47,14 @@ function createTracker({ clock = Date.now, autoTick = true, hasSubscribers, publ
       }
 
       const route = { ...previous.route, status: statuses.get(id) };
-      const { snapshot, simulated } = project(route, now, config, startedAt);
+      const { snapshot, simulated } = provider.snapshot(route, now);
       if (simulated < previous.simulated && !terminal(snapshot.movementStatus)) continue;
       if (!terminal(snapshot.movementStatus) && simulated !== previous.simulated) {
         publish(id, "tracking:position", snapshot);
       }
 
       if (snapshot.movementStatus !== "CANCELLED") {
-        for (const event of crossings(route, previous.simulated, simulated, config.delayMinutes)) {
+        for (const event of provider.crossings(route, previous.simulated, simulated)) {
           const { kind, ...payload } = event;
           publish(id, `tracking:${kind}`, payload);
         }

@@ -23,7 +23,9 @@ async function promoteReservations(client, journeyId, newBookingId = null) {
                 AND bp.seat_assignment_status IN ('HELD', 'CONFIRMED')
                 AND bp.travel_segment && q.travel_segment
             )
-          ORDER BY (s.id = q.requested_seat_id) DESC, s.id LIMIT 1
+          ORDER BY (s.id = q.requested_seat_id) DESC,
+            (s.berth_type = (SELECT berth_type FROM seats WHERE id = q.requested_seat_id)) DESC NULLS LAST,
+            s.id LIMIT 1
         ) candidate
         WHERE q.journey_id = $1 AND q.seat_assignment_status IN ('RAC', 'WAITLISTED')
         ORDER BY CASE WHEN q.seat_assignment_status = 'RAC' THEN 0 ELSE 1 END, q.id

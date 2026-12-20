@@ -1,5 +1,11 @@
 # Decisions
 
+## Phase 12 reference and automatic reservation
+
+- Keep historical CSV data out of Git. Stage and audit the import under a fingerprinted transaction, and provision simulated inventory only for an allowlist.
+- Keep the existing manual path and transaction boundaries. Automatic allocation ranks a bounded candidate set under the journey lock and falls back to the existing shared queue only with consent.
+- Keep the original origin-date search request and cache behavior. The expanded historical and boarding-date query reads PostgreSQL directly. Tracking providers separate the clock projection from the Socket.IO transport.
+
 ## Portfolio demonstration data
 
 - Use a hardcoded loopback development target and reuse the versioned setup runner. Keep the recognizable portfolio catalog separate from synthetic QA fixtures.

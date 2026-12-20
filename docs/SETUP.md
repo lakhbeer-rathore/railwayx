@@ -1,5 +1,23 @@
 # RailwayX setup
 
+## Historical portfolio demonstration
+
+Use the 2017 CSV in a dedicated `railwayx_realdata_dev` database. Run `npm.cmd run reference:import`, then set `DB_NAME=railwayx_realdata_dev` in the ignored `.env`. Keep the port and CORS settings from the local setup below. Stop the older backend before restarting on port 3000. [Dataset location and licence](DATA_SOURCES.md) · [Import verification](DATA_IMPORT.md)
+
+```powershell
+npm.cmd run portfolio:api
+```
+
+In the frontend terminal:
+
+```powershell
+npm.cmd run portfolio:web
+```
+
+Try `[local reference example omitted]` → `[local reference example omitted]` ([local reference example omitted], historical code for Mumbai Central), `[local reference example omitted]` → `[local reference example omitted]` ([local reference example omitted]), or `[local reference example omitted]` → `[local reference example omitted]` (90001). Use a **boarding date** today through 29 days from the API startup date in IST. Search may also list reference services without simulated reservation inventory. For an overnight intermediate stop, the displayed origin date can differ from the selected boarding date.
+
+Choose a class and use **Book now** to reach automatic allocation. For a demo, add four passengers, choose berth preferences, review, allocate and confirm the hold. The first full-group allocation uses the existing temporary hold. Open tracking from results or the ticket and subscribe to the historical timetable timeline. Use `TRACKING_MODE=demo` for accelerated time or `timetable` for date-based simulation.
+
 ## Portfolio demonstration
 
 Use this setup when you want a recognizable catalog in the React app. RailwayX uses real station names and codes as reference data. Train numbers, routes, schedules, fares, availability and simulated tracking are made for this local demonstration. Use official sources for actual railway information. [Indian Railways station directory](https://indianrailways.gov.in/station_name.pdf)
