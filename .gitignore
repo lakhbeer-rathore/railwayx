@@ -14,3 +14,6 @@ frontend/test-results/
 *.pem
 *.key
 .aws/
+/data/*.csv
+/data/*.zip
+/data/import-report*.json

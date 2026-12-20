@@ -1,14 +1,15 @@
 const { createHash } = require("node:crypto");
-const { readFile, readdir } = require("node:fs/promises");
+const { mkdir, readFile, readdir, writeFile } = require("node:fs/promises");
 const path = require("node:path");
 const { Client } = require("pg");
 const portfolioDatabase = "railwayx_portfolio_dev";
+const realdataDatabase = "railwayx_realdata_dev";
 require("dotenv").config({ quiet: true });
 
 function isolatedConfig(mode) {
   const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, TEST_DB_NAME } = process.env;
-  const database = mode === "portfolio" ? portfolioDatabase
-    : mode === "test" ? TEST_DB_NAME || "railwayx_test" : DB_NAME;
+  const database = ["reference", "reference-calendar"].includes(mode) ? realdataDatabase
+    : mode === "portfolio" ? portfolioDatabase : mode === "test" ? TEST_DB_NAME || "railwayx_test" : DB_NAME;
   const suffix = mode === "test" ? "_test" : "_dev";
 
   if (!["localhost", "127.0.0.1", "::1"].includes(DB_HOST) ||
@@ -73,6 +74,20 @@ async function prepareDatabase(config, mode) {
   try {
     await client.connect();
     await migrate(client, config.database);
+    if (mode === "reference") {
+      const input = process.argv[3] || "data/Train_details_22122017.csv";
+      const summary = await require("./import-timetable").importTimetable(client, input);
+      const report = path.join(__dirname, "../data/import-report.json");
+      await mkdir(path.dirname(report), { recursive: true });
+      await writeFile(report, JSON.stringify(summary, null, 2) + "\n");
+      const { rejectedLines, rejectedRoutes, ...counts } = summary;
+      console.log(counts, { rejectedLines: rejectedLines.length, rejectedRoutes: rejectedRoutes.length, report });
+    }
+    if (["reference", "reference-calendar"].includes(mode)) {
+      const { rowCount } = await client.query("SELECT 1 FROM railwayx_reference_import");
+      if (!rowCount) throw new Error("Run npm run reference:import before starting the historical catalog");
+      console.log(await require("./reference-inventory").provisionReference(client));
+    }
     if (mode === "portfolio") console.log(await require("./seed-portfolio").seedPortfolio(client));
     if (mode === "dev" || mode === "compose-seed") console.log(await require("./seed").seed(client));
     console.log(`Ready: ${config.database}`);
@@ -82,13 +97,14 @@ async function prepareDatabase(config, mode) {
 }
 
 async function setup(mode) {
+  if (mode === "local") mode = localDemoMode();
   if (mode === "compose-migrate" || mode === "compose-seed") {
     return prepareDatabase(composeConfig(mode), mode);
   }
 
   const config = isolatedConfig(mode);
-  if (mode === "dev" && config.database === portfolioDatabase) {
-    throw new Error("Use npm run portfolio:setup for the portfolio database");
+  if (mode === "dev" && [portfolioDatabase, realdataDatabase].includes(config.database)) {
+    throw new Error("Use the dedicated portfolio or reference setup for this database");
   }
   const maintenance = new Client({ ...config, database: "postgres" });
   try {
@@ -109,10 +125,14 @@ async function setup(mode) {
   await prepareDatabase(config, mode);
 }
 
+function localDemoMode() {
+  return process.env.DB_NAME === realdataDatabase ? "reference-calendar" : "portfolio";
+}
+
 if (require.main === module) {
   const mode = process.argv[2];
-  if (!["dev", "test", "portfolio", "compose-migrate", "compose-seed"].includes(mode)) {
-    throw new Error("Expected dev, test, portfolio, compose-migrate or compose-seed");
+  if (!["dev", "test", "portfolio", "reference", "reference-calendar", "local", "compose-migrate", "compose-seed"].includes(mode)) {
+    throw new Error("Unknown database setup mode");
   }
   setup(mode).catch(error => {
     console.error(error.message);
@@ -120,4 +140,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { isolatedConfig };
+module.exports = { isolatedConfig, localDemoMode };
