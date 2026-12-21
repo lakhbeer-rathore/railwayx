@@ -13,7 +13,6 @@
 !db/seed.js
 !db/migrations/
 !db/migrations/*.sql
-src/db/test-db.js
 **/.env*
 **/.npmrc
 **/*.dump

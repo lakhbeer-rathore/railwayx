@@ -1,18 +1,3 @@
-// const pool = require("../db/db");
-
-// async function getSeatsByCoachId(coachId) {
-//   const result = await pool.query(
-//     `SELECT id, coach_id, seat_number, berth_type, seat_type
-//      FROM seats
-//      WHERE coach_id = $1
-//      ORDER BY id`,
-//     [coachId]
-//   );
-
-//   return result.rows;
-// }
-
-
 const pool = require("../db/db");
 
 async function getSeatsByTrainAndCoach(trainId, coachId) {
@@ -37,6 +22,3 @@ async function getSeatsByTrainAndCoach(trainId, coachId) {
 }
 
 module.exports = { getSeatsByTrainAndCoach };
-
-
-// module.exports = { getSeatsByCoachId };

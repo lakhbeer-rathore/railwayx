@@ -1,7 +1,0 @@
-# Passenger cancellation and simulated refunds
-
-`POST /api/bookings/:id/cancel-passengers` accepts distinct passenger IDs belonging to the authenticated booking. Use `PATCH /api/bookings/:id/cancel` to cancel every remaining passenger. Held, confirmed, RAC and waiting-list passengers can be cancelled. The UI shows the selected refund before submitting. Expired holds cannot be cancelled again.
-
-The [booking service](../src/services/bookings.service.js) locks the journey and booking, checks the selected IDs, records one ledger entry per passenger, releases only those allocations, recomputes the active group's status, enqueues email and runs queue promotion in the same transaction. Repeating the request returns the current details without a second refund. The booking retains its PNR and released passengers stay visible. The group status reflects remaining reservations and the cancellation count indicates partial cancellation. With every passenger cancelled, the booking status becomes CANCELLED.
-
-The demo uses zero cancellation fee and refunds the cancelled passenger's original share in integer paise. The original total remains immutable. Any remainder from splitting older booking totals goes to passengers in ID order. Migration 009 enforces the passenger-to-booking relationship, one ledger record per passenger and `fare_paise = fee_paise + refund_paise`. Earlier historical cancellations can lack refund records. No refund is sent to a payment provider.

@@ -22,7 +22,7 @@ npm.cmd run portfolio:api
 npm.cmd run portfolio:web
 ```
 
-Open [RailwayX](http://127.0.0.1:5173/). Try [local reference example omitted] `[local reference example omitted]` to [local reference example omitted] `[local reference example omitted]` on a date in the current IST window. The [demo guide](docs/DEMO_ROUTES.md) lists more routes. Run `reservation:demo` again to extend the 30-day calendar. The normal backend launcher only starts the application and always selects the dedicated reservation database.
+Open [RailwayX](http://127.0.0.1:5173/). Try [local reference example omitted] `[local reference example omitted]` to [local reference example omitted] `[local reference example omitted]` on a date in the current IST window. The [demo guide](docs/DATA_SOURCES.md#railwayx-demonstration-routes) lists more routes. Run `reservation:demo` again to extend the 30-day calendar. The normal backend launcher only starts the application and always selects the dedicated reservation database.
 
 ## What to demonstrate
 
@@ -32,7 +32,7 @@ Open [RailwayX](http://127.0.0.1:5173/). Try [local reference example omitted] `
 4. Open the booking by PNR or from My Bookings and download the PDF.
 5. Cancel one passenger, compare the remaining berths and simulated refund, then download the updated ticket.
 
-PostgreSQL transactions serialize writes per journey. Half-open station ranges and a GiST exclusion constraint let adjacent segments share a physical berth and reject conflicting overlapping reservations. RAC and waiting-list promotion run in the inventory-changing transaction. Refund records and booking email events commit with the corresponding state change. [Architecture](docs/ARCHITECTURE.md) · [Allocation](docs/BERTH_ALLOCATION.md) · [Cancellation](docs/CANCELLATION_AND_REFUNDS.md)
+PostgreSQL transactions serialize writes per journey. Half-open station ranges and a GiST exclusion constraint let adjacent segments share a physical berth and reject conflicting overlapping reservations. RAC and waiting-list promotion run in the inventory-changing transaction. Refund records and booking email events commit with the corresponding state change. [Architecture](docs/ARCHITECTURE.md) · [Allocation](docs/BERTH_ALLOCATION.md) · [Cancellation](docs/BERTH_ALLOCATION.md#passenger-cancellation-and-simulated-refunds)
 
 ## Stack and repository
 

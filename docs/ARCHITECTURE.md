@@ -36,7 +36,7 @@ sequenceDiagram
     Mail->>DB: Record result
 ```
 
-[Berth allocation](BERTH_ALLOCATION.md) · [Cancellation](CANCELLATION_AND_REFUNDS.md) · [Database schema](DATABASE_SCHEMA.md)
+[Berth allocation](BERTH_ALLOCATION.md) · [Cancellation](BERTH_ALLOCATION.md#passenger-cancellation-and-simulated-refunds) · [Database schema](DATABASE_SCHEMA.md)
 
 ## Dependency boundaries
 

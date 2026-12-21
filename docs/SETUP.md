@@ -29,15 +29,11 @@ npm.cmd run portfolio:web
 
 Open [RailwayX](http://127.0.0.1:5173/) and check [readiness](http://127.0.0.1:3000/api/ready). Stop older servers through their own terminals if a port is already in use. The API launcher selects `railwayx_reservation_dev` and starts the server without migrations, data import or seeding. A dedicated Redis namespace separates cached journey identifiers from older catalogs.
 
-Try `[local reference example omitted]` to `[local reference example omitted]` on a future boarding date within the current window. Select Sleeper, enter four synthetic passengers, confirm the hold, download the PDF, then cancel one passenger. Use [other demo routes](DEMO_ROUTES.md) and the [email guide](EMAIL_DELIVERY.md).
+Try `[local reference example omitted]` to `[local reference example omitted]` on a future boarding date within the current window. Select Sleeper, enter four synthetic passengers, confirm the hold, download the PDF, then cancel one passenger. Use [other demo routes](DATA_SOURCES.md#railwayx-demonstration-routes) and the [email guide](EMAIL_DELIVERY.md).
 
 ## Historical portfolio demonstration
 
-Obtain the CSV through the official source in [DATA_SOURCES.md](DATA_SOURCES.md). Place it at `data/Train_details_22122017.csv` and run `npm.cmd run reference:import` to import into `railwayx_realdata_dev`. Keep the raw file and audit output local. See [DATA_IMPORT.md](DATA_IMPORT.md). The historical import target remains separate from the final reservation database.
-
-## Portfolio demonstration
-
-`npm.cmd run portfolio:setup` is the earlier synthetic catalog setup for `railwayx_portfolio_dev`. For the current reservation demonstration, use the dedicated commands above. The original database is outside the seeding and migration targets.
+Obtain the CSV through the official source in [DATA_SOURCES.md](DATA_SOURCES.md). Place it at `data/Train_details_22122017.csv` and run `npm.cmd run reference:import` to import into `railwayx_realdata_dev`. Keep the raw file and audit output local. See [DATA_SOURCES.md#data-import](DATA_SOURCES.md#data-import). The historical import target remains separate from the final reservation database.
 
 ## Optional local Redis
 

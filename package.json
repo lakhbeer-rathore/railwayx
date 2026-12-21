@@ -2,9 +2,8 @@
   "name": "railwayx",
   "version": "1.0.0",
   "description": "",
-  "main": "test.js",
+  "main": "server.js",
   "scripts": {
-    "portfolio:setup": "node db/setup.js portfolio",
     "portfolio:api": "node --require ./db/portfolio-env.js server.js",
     "reservation:setup": "node db/reservation-copy.js && node db/setup.js reservation",
     "reservation:migrate": "node db/setup.js reservation",
@@ -36,11 +35,5 @@
     "pino": "^10.4.0",
     "redis": "^5.12.5",
     "swagger-ui-dist": "5.36.0"
-  },
-  "overrides": {
-    "engine.io-client": {
-      "ws": "^8.23.2"
-    },
-    "engine": {}
   }
 }

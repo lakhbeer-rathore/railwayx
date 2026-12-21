@@ -9,9 +9,9 @@ require("dotenv").config({ quiet: true });
 
 function isolatedConfig(mode) {
   const { DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, TEST_DB_NAME } = process.env;
-  const database = ["reference", "reference-calendar"].includes(mode) ? realdataDatabase
+  const database = mode === "reference" ? realdataDatabase
     : mode.startsWith("reservation") ? reservationDatabase
-    : mode === "portfolio" ? portfolioDatabase : mode === "test" ? TEST_DB_NAME || "railwayx_test" : DB_NAME;
+    : mode === "test" ? TEST_DB_NAME || "railwayx_test" : DB_NAME;
   const suffix = mode === "test" ? "_test" : "_dev";
 
   if (!["localhost", "127.0.0.1", "::1"].includes(DB_HOST) ||
@@ -89,12 +89,11 @@ async function prepareDatabase(config, mode) {
       const { rejectedLines, rejectedRoutes, ...counts } = summary;
       console.log(counts, { rejectedLines: rejectedLines.length, rejectedRoutes: rejectedRoutes.length, report });
     }
-    if (["reference", "reference-calendar"].includes(mode)) {
+    if (mode === "reference") {
       const { rowCount } = await client.query("SELECT 1 FROM railwayx_reference_import");
       if (!rowCount) throw new Error("Run npm run reference:import before starting the historical catalog");
       console.log(await require("./reference-inventory").provisionReference(client));
     }
-    if (mode === "portfolio") console.log(await require("./seed-portfolio").seedPortfolio(client));
     if (mode === "reservation-demo") console.log(await require("./curated-reservations").curate(client));
     if (mode === "dev" || mode === "compose-seed") console.log(await require("./seed").seed(client));
     console.log(`Ready: ${config.database}`);
@@ -111,7 +110,7 @@ async function setup(mode) {
   const config = isolatedConfig(mode);
   if (mode.startsWith("reservation")) return prepareDatabase(config, mode);
   if (mode === "dev" && [portfolioDatabase, realdataDatabase, reservationDatabase].includes(config.database)) {
-    throw new Error("Use the dedicated portfolio or reference setup for this database");
+    throw new Error("Use a dedicated setup command for this database");
   }
   const maintenance = new Client({ ...config, database: "postgres" });
   try {
@@ -134,7 +133,7 @@ async function setup(mode) {
 
 if (require.main === module) {
   const mode = process.argv[2];
-  if (!["dev", "test", "portfolio", "reference", "reference-calendar", "reservation", "reservation-demo", "compose-migrate", "compose-seed"].includes(mode)) {
+  if (!["dev", "test", "reference", "reservation", "reservation-demo", "compose-migrate", "compose-seed"].includes(mode)) {
     throw new Error("Unknown database setup mode");
   }
   setup(mode).catch(error => {

@@ -5,8 +5,7 @@ const metrics = require("../observability/metrics");
 
 function routeTemplate(req) {
   if (typeof req.route?.path === "string") return (req.logRouteBase ?? "") + req.route.path;
-  if (req.logRouteBase === "/tracking") return "/tracking/*";
-  return req.logRouteBase === "/socket.io" ? "/socket.io/*" : "unmatched";
+  return "unmatched";
 }
 
 function requestTracing(req, res, next) {

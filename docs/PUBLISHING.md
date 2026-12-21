@@ -41,4 +41,4 @@ Open **Actions → RailwayX CI** at the pushed SHA. Check the frontend unit and 
 
 Start the API and web app from [SETUP.md](SETUP.md). Open [Swagger](http://127.0.0.1:3000/docs/), execute **GET /api/health**, check `status: alive` and load the raw OpenAPI JSON. Use browser signup/verification and sign in first. For authenticated Swagger calls obtain a test JWT through Swagger's login response, then enter the token in **Authorize**.
 
-Use the  to check account restart persistence, four-passenger confirmation, a partial cancellation and both PDF downloads. Check real inbox delivery using the [SMTP setup](EMAIL_DELIVERY.md) before final release approval.
+Use the [local setup](SETUP.md#dedicated-reservation-demonstration) to check account restart persistence, four-passenger confirmation, a partial cancellation and both PDF downloads. Review the project owner?s Gmail confirmation and the remaining verification boundaries in TEST_RESULTS.md.
