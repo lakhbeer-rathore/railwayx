@@ -2,38 +2,19 @@
 
 ## Dedicated reservation demonstration
 
-Use Node.js 24, PostgreSQL 18 and PostgreSQL's `pg_dump` and `pg_restore` on PATH. The configured local role must have database creation permission or a database administrator can provision the dedicated empty target. Redis is optional.
-
-1. Create an ignored `.env` from [the example](../.env.example) if you do not have one. Retain existing database credentials and the JWT key. For a fresh setup, generate a key locally using `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and put it in `JWT_SECRET`.
-2. Set `DB_NAME=railwayx_reservation_dev` and `HTTP_ALLOWED_ORIGINS=http://127.0.0.1:5173` for native development. Use `MAIL_TRANSPORT=local` or set up [SMTP](EMAIL_DELIVERY.md). Keep the same loopback host name in the browser and frontend configuration to use the refresh cookie.
-3. If `railwayx_realdata_dev` does not exist, follow the [historical import](#historical-portfolio-demonstration) first.
-4. Install dependencies and initialize the demonstration.
+Install Node.js 24 and PostgreSQL 18. For a fresh clone, create an ignored `.env` from `.env.example`. Use loopback PostgreSQL, set the credentials for a role that can create the demo database, and choose a new name ending in `_dev`, such as `railwayx_synthetic_dev`. Generate a 32-byte hex JWT secret locally. Set `HTTP_ALLOWED_ORIGINS=http://127.0.0.1:5173` and `MAIL_TRANSPORT=local` to use the development inbox documented in [Email delivery](EMAIL_DELIVERY.md). Redis is optional. Do this in a fresh clone or with per-terminal overrides if you already have a working private environment.
 
 ```powershell
 npm.cmd ci
 npm.cmd --prefix frontend ci
-npm.cmd run reservation:setup
-npm.cmd run reservation:demo
+node db/setup.js dev
 ```
 
-`reservation:setup` initializes the snapshot once and applies migrations. `reservation:migrate` applies schema changes to the dedicated database. `reservation:demo` applies migrations and adds missing dates for the 50 selected trains. Re-run it to extend the 30-day IST calendar.
-
-The snapshot preserves the historical catalog and its bookings. Compatible accounts from earlier local databases are copied without changing their password hashes. Conflicting account credentials and earlier catalog-specific bookings remain in their source databases. The temporary snapshot archive is created outside the workspace and removed after restore. Run the setup on trusted local PostgreSQL using PostgreSQL client tools that match the server.
-
-Start in separate terminals.
-
-```powershell
-npm.cmd run portfolio:api
-npm.cmd run portfolio:web
-```
-
-Open [RailwayX](http://127.0.0.1:5173/) and check [readiness](http://127.0.0.1:3000/api/ready). Stop older servers through their own terminals if a port is already in use. The API launcher selects `railwayx_reservation_dev` and starts the server without migrations, data import or seeding. A dedicated Redis namespace separates cached journey identifiers from older catalogs.
-
-Try `[local reference example omitted]` to `[local reference example omitted]` on a future boarding date within the current window. Select Sleeper, enter four synthetic passengers, confirm the hold, download the PDF, then cancel one passenger. Use [other demo routes](DATA_SOURCES.md#railwayx-demonstration-routes) and the [email guide](EMAIL_DELIVERY.md).
+The last command applies migrations and prints synthetic station codes and journey dates. Run `node server.js` in one terminal and `npm.cmd run portfolio:web` in another. Open [RailwayX](http://127.0.0.1:5173/). Use the printed route and date. Register a demo account, retrieve the OTP from the local mailbox and verify it. The automatically seeded fixture identity is disabled for interactive sign-in. The same synthetic fixture is available from the Compose demo profile using a separate container database.
 
 ## Historical portfolio demonstration
 
-Obtain the CSV through the official source in [DATA_SOURCES.md](DATA_SOURCES.md). Place it at `data/Train_details_22122017.csv` and run `npm.cmd run reference:import` to import into `railwayx_realdata_dev`. Keep the raw file and audit output local. See [DATA_SOURCES.md#data-import](DATA_SOURCES.md#data-import). The historical import target remains separate from the final reservation database.
+This optional workflow requires a separately obtained CSV and explicit commands. It does not run during startup. See [source attribution and import](DATA_SOURCES.md#data-import). If a local historical reservation database is already configured, its existing start command stays `npm.cmd run portfolio:api`. It uses the dedicated database and never seeds on startup.
 
 ## Optional local Redis
 

@@ -1,5 +1,10 @@
 # Decisions
 
+## Phase 14A release privacy
+
+- Preserve the earlier history in a verified private bundle outside Git. Publishable branches carry the noreply identity and relative project paths.
+- Use the existing synthetic fixture path as the public default. Keep historical input, derived records and train selections local while resource-specific redistribution permission is unresolved.
+
 ## Phase 13
 
 - Share password rules between Express and React. Enforce the eight-character, letter, digit, and symbol requirements when setting a password. Verify existing credentials against their current scrypt hashes.

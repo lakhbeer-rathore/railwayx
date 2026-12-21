@@ -1,5 +1,13 @@
 # Test results
 
+## Phase 14A release verification
+
+- `npm.cmd test` passed 71 backend tests with zero failures and zero skips on isolated PostgreSQL and Redis. Applying isolated test setup twice succeeded. The reference import/provisioning test passed in a separate isolated database.
+- Four frontend unit tests and one Vite-to-Express integration test passed. The frontend production build passed. Offline `npm ci --dry-run --ignore-scripts` passed for both package manifests and lockfiles. Both registry audits reported zero known vulnerabilities.
+- A new synthetic development database passed readiness and train search with no historical train rows and no live mail. OpenAPI validated and matched 32 Express operations. Verified 75 relative documentation links and anchors.
+- Scanned 667 reachable text objects after the rewrite. Found no matches for the former personal email, private workstation paths, tested credential patterns or eligible known local credential values. No excluded private filenames were found. The private backup remains outside the repository.
+- Existing databases and SMTP configuration were untouched. Docker runtime, hosted CI and cloud deployment remain unverified.
+
 ## Final repository verification
 
 - `npm.cmd run test:coverage` passed 71 backend cases with zero failures and zero skips using isolated PostgreSQL and Redis. Coverage reported 93.54% lines, 87.56% branches and 92.11% functions.
@@ -7,7 +15,7 @@
 - Both npm registry audits returned zero reported vulnerabilities. Prior browser and database restart evidence is recorded below. The project owner reports that Gmail SMTP was successfully tested on the completed application. This cleanup does not send live mail.
 - An isolated API startup reached readiness and preserved the existing synthetic account and booking fingerprints. The actual local environment was unchanged and its SMTP settings remain populated.
 - Checked 247 relative imports and 78 Markdown links, matched the OpenAPI contract to 32 Express operations, and validated OpenAPI and Postman against their schemas.
-- Live Docker Engine, hosted GitHub Actions and cloud deployment were outside the verification. Complete historical test logs are available at Git checkpoint `99f5f7d`.
+- Live Docker Engine, hosted GitHub Actions and cloud deployment were outside the verification.
 
 ## Phase 13 password policy cleanup
 

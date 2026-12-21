@@ -1,6 +1,6 @@
 # Publishing RailwayX
 
-The Phase 13 release candidate is on `phase-13/core-reservation`. Obtain final approval before consolidating into `main` or pushing. Keep the raw CSV, import reports, database dumps, mail files, credentials and machine-local configuration out of Git. The earlier history review noted a personal commit email and an older workstation path. Review both locally before choosing visibility. Keep original database volumes intact.
+Publish only the verified, sanitized release after separate approval. Keep the raw CSV, local selection, import reports, backups, mail files and credentials out of Git. Hosted demos should use synthetic fixtures until redistribution is verified.
 
 ## Review and publish after approval
 

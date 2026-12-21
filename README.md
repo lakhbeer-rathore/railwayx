@@ -2,27 +2,26 @@
 
 RailwayX is a backend-focused railway reservation project. It supports concurrency-safe, segment-aware berth allocation, group booking, automated RAC and waiting-list promotion, and passenger-level cancellation.
 
-RailwayX is an independent educational project and is not affiliated with Indian Railways or IRCTC. The curated catalog comes from a 2017 reference timetable. Daily operations, available berths, fares and refunds are simulated. **Demonstration tickets are not valid for travel.**
+RailwayX is an independent educational reservation system. It has no affiliation with Indian Railways or IRCTC. The public demo uses synthetic inventory, fares and refunds. Demonstration tickets are invalid for travel.
 
-## Start the demo
+## Start the synthetic demo
 
-Use Node.js 24 and PostgreSQL 18. Redis is optional for normal booking. Start with the [database and email setup](docs/SETUP.md).
+Install Node.js 24 and PostgreSQL 18. Create an ignored local environment from the example, configure PostgreSQL credentials, select a new `railwayx_synthetic_dev` database and set `MAIL_TRANSPORT=local`. Generate a local JWT secret. See [setup](docs/SETUP.md) for the settings and how to read an OTP from the local mailbox.
 
 ```powershell
 npm.cmd ci
 npm.cmd --prefix frontend ci
-npm.cmd run reservation:setup
-npm.cmd run reservation:demo
+node db/setup.js dev
 ```
 
-Start the backend and frontend in separate terminals.
+Use the station codes and dates printed by the fixture command. In separate terminals:
 
 ```powershell
-npm.cmd run portfolio:api
+node server.js
 npm.cmd run portfolio:web
 ```
 
-Open [RailwayX](http://127.0.0.1:5173/). Try [local reference example omitted] `[local reference example omitted]` to [local reference example omitted] `[local reference example omitted]` on a date in the current IST window. The [demo guide](docs/DATA_SOURCES.md#railwayx-demonstration-routes) lists more routes. Run `reservation:demo` again to extend the 30-day calendar. The normal backend launcher only starts the application and always selects the dedicated reservation database.
+Open [RailwayX](http://127.0.0.1:5173/). The optional [historical import](docs/DATA_SOURCES.md) requires a user-supplied CSV. Synthetic setup works without that dataset.
 
 ## What to demonstrate
 
@@ -33,6 +32,20 @@ Open [RailwayX](http://127.0.0.1:5173/). Try [local reference example omitted] `
 5. Cancel one passenger, compare the remaining berths and simulated refund, then download the updated ticket.
 
 PostgreSQL transactions serialize writes per journey. Half-open station ranges and a GiST exclusion constraint let adjacent segments share a physical berth and reject conflicting overlapping reservations. RAC and waiting-list promotion run in the inventory-changing transaction. Refund records and booking email events commit with the corresponding state change. [Architecture](docs/ARCHITECTURE.md) · [Allocation](docs/BERTH_ALLOCATION.md) · [Cancellation](docs/BERTH_ALLOCATION.md#passenger-cancellation-and-simulated-refunds)
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser[React and Vite] --> API[Express API]
+  API --> DB[(PostgreSQL)]
+  API --> Cache[(Optional Redis)]
+  API --> PDF[PDFKit]
+  DB --> Worker[Expiry and email workers]
+  Worker --> Mail[SMTP or local mailbox]
+```
+
+Trains have ordered station stops, coaches and berths. Dated journeys carry bookings and passenger assignments. PostgreSQL stores sessions, cancellation records and outbox events. [Database schema](docs/DATABASE_SCHEMA.md) ? [Authentication](docs/AUTHENTICATION.md) ? [Outbox and email](docs/EMAIL_DELIVERY.md)
 
 ## Stack and repository
 
@@ -48,6 +61,8 @@ PostgreSQL transactions serialize writes per journey. Half-open station ranges a
 Swagger UI is at [localhost:3000/docs/](http://localhost:3000/docs/) in the default development configuration. The specification is [api/openapi.json](api/openapi.json). Import the [Postman collection](postman/RailwayX.postman_collection.json) and [environment template](postman/RailwayX.local.postman_environment.json) for individual requests. Use the local inbox or SMTP to get the code before manually sending the verification request.
 
 ## Verification and limitations
+
+The release passed 71 backend tests, four frontend unit tests, one frontend integration test and a production build. A fresh synthetic database passed the train-search smoke test. Docker runtime and hosted CI remain unverified.
 
 Follow the [test commands](docs/SETUP.md#qa-commands) and see [recorded results](docs/TEST_RESULTS.md). [Docker Compose](docs/SETUP.md#docker-quick-start) and [hosted CI](docs/PUBLISHING.md#check-the-first-hosted-ci-run) have separate runtime checks. SMTP requires your own configuration for inbox delivery. Local mailbox verification writes messages to files. Queue capacity and refunds follow the documented RailwayX policy. No payment is collected.
 
