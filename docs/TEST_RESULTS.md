@@ -1,5 +1,11 @@
 # Test results
 
+## Phase 14B publication checks
+
+- Fresh isolated PostgreSQL setup and isolated Redis passed 71 backend tests, with zero failures or skips. Four frontend unit tests, one frontend integration test and one isolated reference import test passed. The frontend production build passed. Both npm audits reported zero known vulnerabilities.
+- OpenAPI matched all 32 registered REST operations. Verified 78 local documentation links and anchors.
+- The release history scan covered 938 reachable objects before this documentation checkpoint. No tested credential pattern, known local secret, former personal email, private path, excluded filename or curated train identifier in Markdown was found. Existing databases and live SMTP were untouched.
+
 ## Phase 14A release verification
 
 - `npm.cmd test` passed 71 backend tests with zero failures and zero skips on isolated PostgreSQL and Redis. Applying isolated test setup twice succeeded. The reference import/provisioning test passed in a separate isolated database.
