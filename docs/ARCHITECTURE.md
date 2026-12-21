@@ -43,7 +43,7 @@ sequenceDiagram
 - PostgreSQL is required for authentication, ownership, bookings and mail state.
 - Redis uses a separate cache namespace per demo or test. When Redis is unavailable, train search reaches PostgreSQL. Local auth rate counters remain active. Reservations and availability never depend on cached allocation data.
 - SMTP is optional for serving and committing reservations. Newly registered users need email verification through an SMTP account or the local development mailbox. The booking outbox sends asynchronously and retries transient failures.
-- The dedicated native database keeps the complete historical snapshot and exposes 50 selected trains through visibility flags. Earlier catalog databases and their bookings remain preserved.
+- The public setup uses synthetic fixtures. An optional local import retains the historical reference catalog and exposes a curated subset through visibility flags. See [data sources](DATA_SOURCES.md).
 
 ## Container and shutdown
 

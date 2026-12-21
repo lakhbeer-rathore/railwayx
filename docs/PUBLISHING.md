@@ -1,44 +1,19 @@
-# Publishing RailwayX
+# Release verification
 
-Publish only the verified, sanitized release after separate approval. Keep the raw CSV, local selection, import reports, backups, mail files and credentials out of Git. Hosted demos should use synthetic fixtures until redistribution is verified.
+Review the proposed changes and run the [local test commands](SETUP.md#qa-commands) before publishing. Keep credentials, database dumps, local mail, raw CSV files and derived historical data outside the published repository.
 
-## Review and publish after approval
+## Hosted CI
 
-Confirm a clean release diff. Inspect existing remotes and changes without staging any local configuration.
+Check the workflow at the candidate SHA. RailwayX CI has three jobs:
 
-```powershell
-git status --short --branch
-git log --oneline --decorate -8
-git log main..phase-13/core-reservation --oneline
-git diff --stat main...phase-13/core-reservation
-git merge-base --is-ancestor main phase-13/core-reservation
-```
+- Frontend unit tests and production build.
+- Backend PostgreSQL and Redis integration tests, coverage and dependency audit.
+- Docker Compose smoke test for the packaged API and its migration, health, persistence and Redis behavior.
 
-After acceptance and explicit approval, fast-forward locally. If the ancestry check fails, review the branch structure before proceeding.
+The [v1.0.0 run](https://github.com/lakhbeer-rathore/railwayx/actions/runs/50789801368) passed all three jobs. See [verification results](TEST_RESULTS.md) for the native evidence.
 
-```powershell
-git switch main
-git merge --ff-only phase-13/core-reservation
-git remote -v
-```
+## Manual smoke check
 
-Create an empty GitHub repository only after approval. Confirm the intended owner and visibility. If `origin` already exists, inspect it and add a new remote only as needed. Verify the destination and require a successful dry run.
+Start the API and web app from the [setup guide](SETUP.md). Open [local Swagger](http://127.0.0.1:3000/docs/) and run `GET /api/health`. Use a synthetic verified account to check authenticated operations. Keep tokens in the local client.
 
-```powershell
-git remote add origin https://github.com/OWNER/RailwayX.git
-git remote get-url origin
-git ls-remote --heads --tags origin
-git push --dry-run origin main
-git push -u origin main
-git rev-parse HEAD
-```
-
-## Check the first hosted CI run
-
-Open **Actions → RailwayX CI** at the pushed SHA. Check the frontend unit and build job, native PostgreSQL/Redis tests and coverage, and Docker Compose build and smoke job. Confirm service startup, repeated migration, readiness, Swagger, optional seed, Redis fallback/reconnect, PostgreSQL persistence and graceful shutdown. The job runs against disposable runner services. Record the run link, SHA and job results under [TEST_RESULTS.md](TEST_RESULTS.md).
-
-## Verify Swagger and the demonstration manually
-
-Start the API and web app from [SETUP.md](SETUP.md). Open [Swagger](http://127.0.0.1:3000/docs/), execute **GET /api/health**, check `status: alive` and load the raw OpenAPI JSON. Use browser signup/verification and sign in first. For authenticated Swagger calls obtain a test JWT through Swagger's login response, then enter the token in **Authorize**.
-
-Use the [local setup](SETUP.md#dedicated-reservation-demonstration) to check account restart persistence, four-passenger confirmation, a partial cancellation and both PDF downloads. Review the project owner?s Gmail confirmation and the remaining verification boundaries in TEST_RESULTS.md.
+In the browser, reserve and confirm a group, download the PDF, cancel one passenger, and verify that the other assignments and PNR are unchanged. Download the updated PDF. Use the local development mailbox for booking notifications.

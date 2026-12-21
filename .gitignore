@@ -18,3 +18,21 @@ frontend/test-results/
 /data/*.csv
 /data/*.zip
 /data/import-report*.json
+
+# Private study material and recovery packages
+/AGENTS.md
+/private-learning/
+RailwayX_Learning_Package*.zip
+RailwayX_Backup_*/
+*.bundle
+/docs/RAILWAYX_AI_CONTEXT.md
+/docs/LEARNING_ROADMAP.md
+/docs/STUDY_GUIDE.md
+/docs/FRONTEND_GUIDE.md
+/docs/INTERVIEW_PREPARATION.md
+/docs/RESUME_AND_PORTFOLIO.md
+/docs/LEARNING_NOTES.md
+/docs/PROJECT_CONTEXT.md
+/docs/PROGRESS.md
+/docs/NEXT_STEPS.md
+/docs/ROADMAP.md
