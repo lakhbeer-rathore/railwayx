@@ -3,6 +3,7 @@ const { issueAccessToken, expiresIn } = require("../auth/tokens");
 const sessions = require("../auth/sessions");
 const { inTransaction } = require("../db/transaction");
 const { HttpError } = require("../http");
+const { maxPasswordBytes, newPasswordError } = require("../auth/password-policy.mjs");
 
 function emailAddress(value) {
   const email = typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -12,17 +13,17 @@ function emailAddress(value) {
   return email;
 }
 
-function passwordValue(value, min) {
-  if (typeof value !== "string" || [...value].length < min || Buffer.byteLength(value) > 256) {
-    throw new HttpError(400, min === 1 ? "Enter your password" : "Use at least 12 characters and at most 256 UTF-8 bytes");
+function existingPassword(value) {
+  if (typeof value !== "string" || !value.length || Buffer.byteLength(value) > maxPasswordBytes) {
+    throw new HttpError(400, "Enter your password");
   }
   return value;
 }
 
 function validatedPassword(body) {
-  const password = passwordValue(body?.password,12);
-  if (body?.confirmPassword !== password) throw new HttpError(400, "Passwords must match");
-  return password;
+  const error = newPasswordError(body?.password, body?.confirmPassword);
+  if (error) throw new HttpError(400, error);
+  return body.password;
 }
 
 function personalDetails(body) {
@@ -55,7 +56,7 @@ async function register(req,res) {
 }
 
 async function login(req,res) {
-  const data = await auth.login(emailAddress(req.body?.email),passwordValue(req.body?.password,1));
+  const data = await auth.login(emailAddress(req.body?.email),existingPassword(req.body?.password));
   if (data.verificationRequired) return res.status(202).json({ success:true,data });
   return sessionResponse(res,data);
 }
@@ -115,7 +116,7 @@ async function updateProfile(req,res) {
 }
 
 async function changePassword(req,res) {
-  await auth.changePassword(req.user.id,passwordValue(req.body?.currentPassword,1),validatedPassword(req.body));
+  await auth.changePassword(req.user.id,existingPassword(req.body?.currentPassword),validatedPassword(req.body));
   sessions.clearCookie(res);
   return res.status(204).end();
 }

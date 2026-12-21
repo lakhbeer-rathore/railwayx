@@ -23,7 +23,7 @@
                 "register"
               ]
             },
-            "description": "Requests an email OTP. Retrieve it from the configured inbox or local development mailbox.",
+            "description": "Requests an email OTP. Retrieve it from the configured inbox or local development mailbox. Demo passwords need at least 8 characters, a letter, a digit, and a special character. A lowercase example is rail12!x.",
             "auth": {
               "type": "noauth"
             },
@@ -51,7 +51,7 @@
                 "exec": [
                   "const suffix = pm.variables.replaceIn(\"{{$guid}}\");",
                   "if (!pm.environment.get('email')) pm.environment.set(\"email\", `railwayx-${suffix}@example.test`);",
-                  "pm.environment.set(\"password\", `local-demo-${suffix}`);",
+                  "pm.environment.set(\"password\", `local-demo-1!-${suffix}`);",
                   "pm.environment.unset(\"accessToken\");"
                 ]
               }
@@ -1886,7 +1886,7 @@
           "name": "Reset password",
           "request": {
             "method": "POST",
-            "description": "",
+            "description": "Set newPassword to a policy-compliant test value such as reset12!. Confirmation uses the same value.",
             "url": {
               "raw": "{{baseUrl}}/api/auth/reset",
               "host": [
@@ -1925,7 +1925,53 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Expected response\", () => pm.response.to.have.status(204));",
-                  "if (pm.response.code === 204) { pm.environment.unset('accessToken'); pm.environment.unset('resetToken'); }"
+                  "if (pm.response.code === 204) { pm.environment.set('password',pm.environment.get('newPassword')); pm.environment.unset('accessToken'); pm.environment.unset('resetToken'); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change password",
+          "request": {
+            "method": "POST",
+            "description": "Sign in first. Set newPassword to a policy-compliant test value such as change1!. This request signs out existing sessions.",
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "password"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"currentPassword\":\"{{password}}\",\"password\":\"{{newPassword}}\",\"confirmPassword\":\"{{newPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code === 204) { pm.environment.set('password',pm.environment.get('newPassword')); pm.environment.unset('accessToken'); }"
                 ]
               }
             }

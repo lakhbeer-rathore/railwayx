@@ -4,8 +4,13 @@ const crypto = require("node:crypto");
 const { test } = require("node:test");
 const jwt = require("jsonwebtoken");
 
+const invalidPasswords = ["rail1!x", "1234567!", "railway!", "railway1", "railway1 ",
+  "rail1!" + "é".repeat(126)];
+
 module.exports = function authCases({ request, jsonRequest, pool, getFixture, getOwnerToken, passenger, bookingRequest }) {
-  const password = crypto.randomBytes(24).toString("hex");
+  const password = "rail1#! ";
+  const resetPassword = "reset12!";
+  const changedPassword = "change1!";
   const email = `auth-${crypto.randomBytes(8).toString("hex")}@example.invalid`;
   const registration = { name: "Second Rider", email, password, confirmPassword: password };
   const codes = new Map();
@@ -52,9 +57,11 @@ module.exports = function authCases({ request, jsonRequest, pool, getFixture, ge
   });
 
   test("invalid registration and attempted ADMIN self-assignment are rejected", async () => {
-    for (const invalid of [{ name: " " }, { email: "invalid" }, { password: "short" },
-      { password: "x".repeat(257) }, { role: "ADMIN" }]) {
+    for (const invalid of [{ name: " " }, { email: "invalid" }, { confirmPassword: "mismatch" }, { role: "ADMIN" }]) {
       await request("/auth/register", 400, jsonRequest({ ...registration, ...invalid }));
+    }
+    for (const password of invalidPasswords) {
+      await request("/auth/register", 400, jsonRequest({ ...registration, password, confirmPassword: password }));
     }
   });
 
@@ -69,6 +76,7 @@ module.exports = function authCases({ request, jsonRequest, pool, getFixture, ge
     publicProfile(result.data);
     assert.equal(result.data.id, user.id);
     assert.equal(result.data.role, "USER");
+    await request("/auth/login", 401, jsonRequest({ email, password: password.trim() }));
   });
 
   test("unknown, wrong-password and disabled legacy logins share a generic 401 response", async () => {
@@ -208,27 +216,33 @@ module.exports = function authCases({ request, jsonRequest, pool, getFixture, ge
     assert.deepEqual(Object.keys(forgotten).sort(),Object.keys(missing).sort());
     assert.equal(forgotten.otp,undefined);
     const { resetToken } = (await verify(forgotten.challengeId,email)).data;
-    const newPassword = password + "new";
-    const body = jsonRequest({ resetToken,password:newPassword,confirmPassword:newPassword });
+    const resetBody = (password, confirmPassword = password) => jsonRequest({ resetToken, password, confirmPassword });
+    for (const password of invalidPasswords) await request("/auth/reset", 400, resetBody(password));
+    await request("/auth/reset", 400, resetBody(resetPassword, "mismatch"));
+    const body = resetBody(resetPassword);
     await request("/auth/reset",204,body);
     await request("/auth/reset",400,body);
     await request("/auth/me",401,undefined,token);
     await request("/auth/login",401,jsonRequest({ email,password }));
-    await request("/auth/login",200,jsonRequest({ email,password:newPassword }));
+    await request("/auth/login",200,jsonRequest({ email,password:resetPassword }));
   });
 
   test("profile changes preserve verified email and password change requires the current password", async () => {
-    const currentPassword = password + "new";
+    const currentPassword = resetPassword;
     const { data } = await request("/auth/login",200,jsonRequest({ email,password:currentPassword }));
     const edited = await request("/auth/me",200,{ ...jsonRequest({ name:"Edited synthetic name",phone:null }),method:"PATCH" },data.accessToken);
     assert.equal(edited.data.name,"Edited synthetic name");
     assert.equal(edited.data.email,email);
     assert.ok(edited.data.email_verified_at);
-    const changed = password + "changed";
-    const update = old => jsonRequest({ currentPassword:old,password:changed,confirmPassword:changed });
+    const update = (old, password = changedPassword, confirmPassword = password) =>
+      jsonRequest({ currentPassword:old, password, confirmPassword });
+    for (const password of invalidPasswords) {
+      await request("/auth/password",400,update(currentPassword,password),data.accessToken);
+    }
+    await request("/auth/password",400,update(currentPassword,changedPassword,"mismatch"),data.accessToken);
     await request("/auth/password",400,update("wrong"),data.accessToken);
     await request("/auth/password",204,update(currentPassword),data.accessToken);
     await request("/auth/me",401,undefined,data.accessToken);
-    await request("/auth/login",200,jsonRequest({ email,password:changed }));
+    await request("/auth/login",200,jsonRequest({ email,password:changedPassword }));
   });
 };

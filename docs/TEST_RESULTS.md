@@ -1,5 +1,12 @@
 # Test results
 
+## Phase 13 password policy cleanup
+
+- `npm.cmd test` passed 71 tests on an isolated PostgreSQL database and a dedicated Redis listener, with zero failures and zero skips. Registration, password reset, and signed-in change reject seven characters, missing letters, digits or special characters, oversized values, and mismatched confirmation. Lowercase-only eight-character examples succeeded. The tests also cover trailing-space preservation at signup and sign-in with an existing fixture hash.
+- The first backend run passed all 60 non-Redis cases and hit 11 connection failures because the configured test Redis listener was down. The rerun with the dedicated listener passed all 71.
+- `npm.cmd --prefix frontend test` passed four tests. `npm.cmd --prefix frontend run test:integration` passed one test. `npm.cmd --prefix frontend run build` passed.
+- Headless Chromium on local Vite verified checklist updates and show/hide controls on registration, reset and profile with mocked auth responses. OpenAPI and the Postman collection validated. The documented new-password examples satisfy the shared policy.
+
 ## Phase 13 release candidate
 
 - Baseline was 78 backend tests, three frontend unit tests and one frontend integration test. The release removes 13 tracking-only backend cases and one tracking-only frontend unit case. The 65 relevant backend cases were retained and six cases were added for OTP, session rotation, recovery, profile/password changes, selective cancellation and delivery failure. The updated Vite integration retains reservation and queue coverage and checks scheduled stops.

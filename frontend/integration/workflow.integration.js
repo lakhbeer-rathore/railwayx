@@ -48,7 +48,7 @@ test('Vite to PostgreSQL: auth, selection, hold, history, queue and timetable', 
   assert.equal((await get('/ready')).dependencies.postgres, 'up');
   const stations = await listStations();
   assert.ok(stations.some(station => station.code === fixture.from));
-  const credentials = { email: `${randomUUID()}@example.test`, password: 'Synthetic-Password-123' };
+  const credentials = { email: `${randomUUID()}@example.test`, password: 'rail12!x' };
   await assert.rejects(post('/auth/register', { ...credentials, name: '' }), { status: 400 });
   async function register(credentials, name) {
     const { data } = await post('/auth/register', { ...credentials, name, confirmPassword: credentials.password });

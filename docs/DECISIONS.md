@@ -2,6 +2,8 @@
 
 ## Phase 13
 
+- Share password rules between Express and React. Enforce the eight-character, letter, digit, and symbol requirements when setting a password. Verify existing credentials against their current scrypt hashes.
+
 - Copy the verified historical PostgreSQL database to a new dedicated target. Preserve compatible account hashes and report conflicts by count. Reserve migration and seeding for explicit commands.
 - Retain full imported routes on disk and expose the curated catalog through visibility flags.
 - Use persistent per-email OTP limits, revocable refresh sessions and no persistent browser JWT storage.

@@ -6,6 +6,8 @@ The [OpenAPI file](../api/openapi.json) documents the registered JSON endpoints.
 
 Public routes include station and train catalog reads, scheduled routes, search, availability and health. Signup and recovery require verification codes. Use a Bearer JWT for profile and private booking and PDF endpoints. Keep Postman and Swagger credential values local.
 
+Registration, password reset and signed-in password changes require a matching confirmation and a password with at least eight characters, a letter in either case, a digit, and a special character. For the Postman demo, `rail12!x`, `reset12!`, and `change1!` are synthetic examples. [Password policy](AUTHENTICATION.md#new-password-requirements)
+
 JSON errors include `success: false`, `message`, `code` and `requestId`. Common cases include `INVALID_REQUEST` (400), `UNAUTHENTICATED` (401), `NOT_FOUND` (404), `SEAT_CONFLICT` (409), `INVALID_SEAT_HOLD` (409), and `RATE_LIMIT_EXCEEDED` (429). A 429 includes a `Retry-After` header. Metrics and readiness have their own payloads in the spec.
 
 ## Reproduce the workflow

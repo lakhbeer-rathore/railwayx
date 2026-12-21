@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ArrowRight, Check, Circle, ShieldCheck } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { patch, post } from '../services/api.js';
 import { Button, Feedback, Field } from '../components/UI.jsx';
+import { newPasswordError, passwordRequirements } from '../../../src/auth/password-policy.mjs';
 
 const titles = {
   login: 'Sign in', register: 'Create an account', verify: 'Verify your email',
@@ -12,15 +13,34 @@ const titles = {
 
 function PasswordFields({ create }) {
   const [visible,setVisible] = useState(false);
+  const [password, setPassword] = useState('');
+  const requirementsId = useId();
   return <>
-    <Field label="Password" hint={create ? 'Use at least 12 characters. A password manager or a long passphrase works well.' : undefined}>
-      {props => <input {...props} required type={visible ? 'text' : 'password'} name="password" minLength={create ? 12 : undefined}
+    <Field label="Password">
+      {props => <input {...props} required type={visible ? 'text' : 'password'} name="password"
+        aria-describedby={create ? requirementsId : undefined}
+        onChange={create ? event => setPassword(event.target.value) : undefined}
         autoComplete={create ? 'new-password' : 'current-password'} />}
     </Field>
+    {create && <ul id={requirementsId} className="password-requirements" aria-label="Password requirements">
+      {passwordRequirements.map(({ label, test }) => {
+        const met = test(password);
+        const Icon = met ? Check : Circle;
+        return <li key={label} className={met ? 'met' : undefined}>
+          <Icon size={16} aria-hidden="true" />
+          <span><span className="password-requirement-state">{met ? 'Met: ' : 'Required: '}</span>{label}</span>
+        </li>;
+      })}
+    </ul>}
     {create && <Field label="Confirm password">{props => <input {...props} required
       type={visible ? 'text' : 'password'} name="confirmPassword" autoComplete="new-password" />}</Field>}
     <label className="check"><input type="checkbox" checked={visible} onChange={event => setVisible(event.target.checked)} /> Show password</label>
   </>;
+}
+
+function validateNewPassword(body) {
+  const error = newPasswordError(body.password, body.confirmPassword);
+  if (error) throw new Error(error);
 }
 
 function PersonalFields({ user }) {
@@ -74,10 +94,7 @@ function AccountForm({ mode, state }) {
     const body = Object.fromEntries(new FormData(event.currentTarget));
     void perform(async () => {
       const next = state?.next;
-      if ((registering || resetting) && (body.password !== body.confirmPassword || [...body.password].length < 12 ||
-        new TextEncoder().encode(body.password).length > 256)) {
-        throw new Error('Passwords must match and have at least 12 characters and at most 256 UTF-8 bytes.');
-      }
+      if (registering || resetting) validateNewPassword(body);
       if (signingIn) {
         const data = await login(body);
         if (data.verificationRequired) navigate('/verify', { state: { next,challenge:data } });
@@ -164,7 +181,7 @@ export function Profile() {
     setBusy(true);
     setError(null);
     try {
-      if (body.password !== body.confirmPassword) throw new Error('Passwords must match.');
+      validateNewPassword(body);
       await post('/auth/password',body,{ token:session.token });
       forgetSession();
       navigate('/login',{ replace:true,state:{ completed:'Password changed. Sign in again.' } });

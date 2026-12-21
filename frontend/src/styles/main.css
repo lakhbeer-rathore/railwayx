@@ -129,6 +129,10 @@ input:not([type="checkbox"]), select { min-height: 47px; border: 1px solid #cbd9
 .account h1 { font-size: 2.3rem; }
 .account p { color: var(--muted); }
 .account .button { margin-top: 5px; }
+.password-requirements { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; font-size: .875rem; }
+.password-requirements li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.password-requirements li.met { color: #22644d; }
+.password-requirement-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
 .filter-grid + .feedback { margin-top: 14px; }
 .booking-layout { display: grid; grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); align-items: start; gap: 18px; margin-top: 18px; }

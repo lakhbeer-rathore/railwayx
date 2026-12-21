@@ -2,6 +2,12 @@
 
 [Auth routes](../src/routes/auth.routes.js) delegate to [auth.service.js](../src/services/auth.service.js), [sessions.js](../src/auth/sessions.js) and the existing [scrypt implementation](../src/auth/passwords.js).
 
+## New password requirements
+
+Registration, the password reset after OTP verification, and signed-in password changes all require at least eight characters, one letter in either case, one digit from 0 to 9, and one special character such as `!` or `#`. Letters may be Unicode. Punctuation and symbols count as special characters. Spaces are preserved and do not count as special characters. The existing 256 UTF-8 byte limit applies, and confirmation must match exactly.
+
+The browser shows a live checklist on each form. React and Express use the same [password policy module](../src/auth/password-policy.mjs). Sign-in and the current-password field verify previously stored credentials under the existing rules.
+
 - **Signup.** `POST /api/auth/register` takes name, optional phone, normalized email, password and confirmation. PostgreSQL stores the serialized pending challenge with a salted scrypt hash. The verified signup inserts a USER account only after the challenge succeeds. A unique expression index enforces `lower(btrim(email))` across the whole database. Role changes require administrator action outside the signup API.
 - **Email codes.** Challenges have opaque IDs. A six-digit code expires after five minutes, allows five guesses and is stored only as an HMAC digest bound to the challenge. Issuance uses a per-email advisory lock, a minimum 60-second per-purpose cooldown and five codes per hour across purposes. Resending replaces the previous challenge for that purpose. HTTP IP limits have Redis and an in-process fallback. PostgreSQL counts wrong guesses even when the response is 400. Abandoned drafts can be replaced within these limits and are eventually cleaned up.
 - **Legacy accounts.** The new verified timestamp starts null for copied users. An enabled account first proves its existing password and then verifies its mailbox. An account with an incompatible legacy password remains disabled. A known source-catalog conflict remains in its source database.
